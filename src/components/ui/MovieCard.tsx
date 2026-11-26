@@ -1,11 +1,10 @@
 import React, { useState } from 'react';
 import { useApp } from '../../contexts/AppContext';
 import { ImageOff, Trash2, Loader2, AlertTriangle } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
 import type { Movie } from '../../types';
 import { RatingBadge } from './RatingBadge';
 import { dbService } from '../../services/dbService';
-import { scaleIn } from '../../utils/animations';
+import { Modal } from './Modal';
 
 interface MovieCardProps {
   movie: Movie;
@@ -48,8 +47,8 @@ export const MovieCard: React.FC<MovieCardProps> = ({ movie, onDelete, rank, cla
     }
   };
 
-  const cancelDelete = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const cancelDelete = (e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
     setShowDeleteConfirm(false);
   };
 
@@ -130,50 +129,41 @@ export const MovieCard: React.FC<MovieCardProps> = ({ movie, onDelete, rank, cla
       </div>
 
       {/* Safety Confirmation Modal */}
-      <AnimatePresence>
-      {showDeleteConfirm && (
-        <motion.div 
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          className="fixed inset-0 bg-slate-900/80 backdrop-blur-md flex items-center justify-center z-[100] p-4"
-          onClick={cancelDelete} // Clicking outside cancels
-        >
-          <motion.div 
-            variants={scaleIn}
-            initial="hidden"
-            animate="visible"
-            exit="exit"
-            className="bg-slate-800/90 backdrop-blur-xl border border-slate-700/80 rounded-2xl p-6 max-w-sm w-full shadow-2xl shadow-black/80 flex flex-col items-center text-center"
-            onClick={(e) => e.stopPropagation()} // Prevent clicking inside modal from closing it
-          >
-            <div className="w-16 h-16 bg-red-500/10 rounded-full flex items-center justify-center text-red-500 mb-4 border border-red-500/20">
-              <AlertTriangle size={32} />
-            </div>
-            <h3 className="text-2xl font-black text-white mb-2">Delete Movie?</h3>
-            <p className="text-slate-300 mb-6 text-sm font-medium">This will permanently remove <span className="text-white font-bold">{movie.title}</span> and all associated ratings.</p>
-            
-            <div className="flex gap-3 w-full">
-              <button 
-                onClick={cancelDelete}
-                disabled={isDeleting} 
-                className="flex-1 px-4 py-3 bg-slate-700/60 hover:bg-slate-600/80 active:scale-95 text-white rounded-xl font-bold transition-all duration-300 ease-out border border-slate-600/50"
-              >
-                Cancel
-              </button>
-              <button 
-                onClick={confirmDelete}
-                disabled={isDeleting} 
-                className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-gradient-to-br from-red-500 to-red-700 hover:from-red-400 hover:to-red-600 active:scale-95 text-white rounded-xl font-black transition-all duration-300 ease-out shadow-lg shadow-black/30"
-              >
-                {isDeleting ? <Loader2 className="animate-spin" size={18} /> : <Trash2 size={18} />}
-                Delete
-              </button>
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-      </AnimatePresence>
+      <Modal
+        isOpen={showDeleteConfirm}
+        onClose={cancelDelete}
+        maxWidth="sm"
+        disableClose={isDeleting}
+        ariaLabel="Delete Movie?"
+      >
+        <div className="p-6 flex flex-col items-center text-center">
+          <div className="w-16 h-16 bg-red-500/10 rounded-full flex items-center justify-center text-red-500 mb-4 border border-red-500/20">
+            <AlertTriangle size={32} />
+          </div>
+          <h3 className="text-2xl font-black text-white mb-2">Delete Movie?</h3>
+          <p className="text-slate-300 mb-6 text-sm font-medium">This will permanently remove <span className="text-white font-bold">{movie.title}</span> and all associated ratings.</p>
+          
+          <div className="flex gap-3 w-full">
+            <button 
+              type="button"
+              onClick={cancelDelete}
+              disabled={isDeleting} 
+              className="flex-1 px-4 py-3 bg-slate-700/60 hover:bg-slate-600/80 active:scale-95 text-white rounded-xl font-bold transition-all duration-300 ease-out border border-slate-600/50"
+            >
+              Cancel
+            </button>
+            <button 
+              type="button"
+              onClick={confirmDelete}
+              disabled={isDeleting} 
+              className="flex-1 flex items-center justify-center gap-2 px-4 py-3 bg-gradient-to-br from-red-500 to-red-700 hover:from-red-400 hover:to-red-600 active:scale-95 text-white rounded-xl font-black transition-all duration-300 ease-out shadow-lg shadow-black/30"
+            >
+              {isDeleting ? <Loader2 className="animate-spin" size={18} /> : <Trash2 size={18} />}
+              Delete
+            </button>
+          </div>
+        </div>
+      </Modal>
     </>
   );
 };

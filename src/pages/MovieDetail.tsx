@@ -3,9 +3,8 @@ import { useApp } from '../contexts/AppContext';
 import { AlertCircle, ChevronLeft, ImageOff, Trash2, PlusCircle, Loader2, Star, AlertTriangle, CheckCircle } from 'lucide-react';
 import { dbService } from '../services/dbService';
 import type { Movie, Person } from '../types';
-import { motion, AnimatePresence } from 'framer-motion';
-import { scaleIn } from '../utils/animations';
 import { useLanguage } from '../contexts/LanguageContext';
+import { Modal } from '../components/ui/Modal';
 
 export const MovieDetail: React.FC = () => {
   const { t } = useLanguage();
@@ -259,195 +258,147 @@ export const MovieDetail: React.FC = () => {
       </div>
 
       {/* Add Score Modal */}
-      <AnimatePresence>
-        {isAddingScore && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/70 backdrop-blur-sm z-[100] flex items-center justify-center p-4"
-            onClick={() => { setIsAddingScore(false); setSelectedPersonId(''); setNewScore(''); setNewComment(''); }}
-          >
-            <motion.div
-              initial={{ y: 80, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: 80, opacity: 0 }}
-              transition={{ type: 'spring', damping: 28, stiffness: 320 }}
-              className="bg-slate-900 border border-white/10 rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden"
-              onClick={e => e.stopPropagation()}
+      <Modal
+        isOpen={isAddingScore}
+        onClose={() => { setIsAddingScore(false); setSelectedPersonId(''); setNewScore(''); setNewComment(''); }}
+        maxWidth="sm"
+        disableClose={isSaving}
+        title={t('movie_detail.add_rating')}
+        icon={<Star size={16} className="fill-current" />}
+      >
+        <div className="p-5 space-y-3">
+          {error && (
+            <div className="flex items-center gap-2 text-red-400 text-sm bg-red-500/10 border border-red-500/20 px-4 py-3 rounded-xl">
+              <AlertCircle size={14} /> {error}
+            </div>
+          )}
+
+          <div>
+            <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 block">{t('movie_detail.select_member')}</label>
+            <select
+              value={selectedPersonId}
+              onChange={e => setSelectedPersonId(e.target.value)}
+              className="w-full bg-slate-800 border border-slate-700/80 text-white rounded-xl px-4 py-3 text-sm font-medium focus:outline-none focus:border-red-500 cursor-pointer transition-colors"
             >
-              {/* Modal Header */}
-              <div className="flex items-center justify-between px-5 pt-5 pb-4 border-b border-white/5">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-xl bg-red-500/10 flex items-center justify-center text-red-400">
-                    <Star size={16} className="fill-current" />
-                  </div>
-                  <h3 className="font-black text-white text-base">{t('movie_detail.add_rating')}</h3>
-                </div>
-                <button
-                  onClick={() => { setIsAddingScore(false); setSelectedPersonId(''); setNewScore(''); setNewComment(''); }}
-                  className="text-slate-500 hover:text-white w-8 h-8 flex items-center justify-center rounded-xl hover:bg-slate-800 transition-all text-xl font-light"
-                >
-                  ×
-                </button>
-              </div>
+              <option value="">{t('movie_detail.select_member')}</option>
+              {unratedPeople.map(p => (
+                <option key={p.id} value={p.id}>{p.name}</option>
+              ))}
+            </select>
+          </div>
 
-              {/* Form */}
-              <div className="p-5 space-y-3">
-                {error && (
-                  <div className="flex items-center gap-2 text-red-400 text-sm bg-red-500/10 border border-red-500/20 px-4 py-3 rounded-xl">
-                    <AlertCircle size={14} /> {error}
-                  </div>
-                )}
+          <div>
+            <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 block">{t('movie_detail.select_score')}</label>
+            <select
+              value={newScore}
+              onChange={e => setNewScore(e.target.value)}
+              className="w-full bg-slate-800 border border-slate-700/80 text-white rounded-xl px-4 py-3 text-sm font-medium focus:outline-none focus:border-red-500 cursor-pointer transition-colors"
+            >
+              <option value="">{t('movie_detail.select_score')}</option>
+              {Array.from({ length: 20 }, (_, i) => 10.0 - i * 0.5).map(val => (
+                <option key={val} value={val}>{val.toFixed(1)}</option>
+              ))}
+            </select>
+          </div>
 
-                <div>
-                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 block">{t('movie_detail.select_member')}</label>
-                  <select
-                    value={selectedPersonId}
-                    onChange={e => setSelectedPersonId(e.target.value)}
-                    className="w-full bg-slate-800 border border-slate-700/80 text-white rounded-xl px-4 py-3 text-sm font-medium focus:outline-none focus:border-red-500 cursor-pointer transition-colors"
-                  >
-                    <option value="">{t('movie_detail.select_member')}</option>
-                    {unratedPeople.map(p => (
-                      <option key={p.id} value={p.id}>{p.name}</option>
-                    ))}
-                  </select>
-                </div>
+          <div>
+            <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 block">{t('movie_detail.comment_placeholder')}</label>
+            <textarea
+              value={newComment}
+              onChange={e => setNewComment(e.target.value)}
+              placeholder="ความคิดเห็น (ไม่บังคับ)"
+              rows={3}
+              className="w-full bg-slate-800 border border-slate-700/80 text-white rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-red-500 resize-none placeholder:text-slate-600 transition-colors"
+            />
+          </div>
 
-                <div>
-                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 block">{t('movie_detail.select_score')}</label>
-                  <select
-                    value={newScore}
-                    onChange={e => setNewScore(e.target.value)}
-                    className="w-full bg-slate-800 border border-slate-700/80 text-white rounded-xl px-4 py-3 text-sm font-medium focus:outline-none focus:border-red-500 cursor-pointer transition-colors"
-                  >
-                    <option value="">{t('movie_detail.select_score')}</option>
-                    {Array.from({ length: 20 }, (_, i) => 10.0 - i * 0.5).map(val => (
-                      <option key={val} value={val}>{val.toFixed(1)}</option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 block">{t('movie_detail.comment_placeholder')}</label>
-                  <textarea
-                    value={newComment}
-                    onChange={e => setNewComment(e.target.value)}
-                    placeholder="ความคิดเห็น (ไม่บังคับ)"
-                    rows={3}
-                    className="w-full bg-slate-800 border border-slate-700/80 text-white rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-red-500 resize-none placeholder:text-slate-600 transition-colors"
-                  />
-                </div>
-
-                <button
-                  onClick={handleAddScoreClick}
-                  disabled={isSaving || !selectedPersonId || !newScore}
-                  className="w-full flex items-center justify-center gap-2 bg-gradient-to-br from-red-500 to-red-700 hover:from-red-400 hover:to-red-600 text-white py-3.5 rounded-xl font-black transition-all active:scale-95 disabled:opacity-40 shadow-lg shadow-red-900/30 text-sm mt-1"
-                >
-                  {isSaving ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle size={16} />}
-                  {t('movie_detail.submit')}
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          <button
+            type="button"
+            onClick={handleAddScoreClick}
+            disabled={isSaving || !selectedPersonId || !newScore}
+            className="w-full flex items-center justify-center gap-2 bg-gradient-to-br from-red-500 to-red-700 hover:from-red-400 hover:to-red-600 text-white py-3.5 rounded-xl font-black transition-all active:scale-95 disabled:opacity-40 shadow-lg shadow-red-900/30 text-sm mt-1"
+          >
+            {isSaving ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle size={16} />}
+            {t('movie_detail.submit')}
+          </button>
+        </div>
+      </Modal>
 
       {/* Delete confirm modal */}
-      <AnimatePresence>
-        {showDeleteModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/80 backdrop-blur-sm z-[100] flex items-center justify-center p-6"
-            onClick={() => !isDeleting && setShowDeleteModal(false)}
-          >
-            <motion.div
-              variants={scaleIn}
-              initial="hidden"
-              animate="visible"
-              exit="exit"
-              className="bg-[#111] border border-red-900/30 rounded-3xl w-full max-w-xs shadow-2xl shadow-black/60 p-6"
-              onClick={e => e.stopPropagation()}
+      <Modal
+        isOpen={showDeleteModal}
+        onClose={() => setShowDeleteModal(false)}
+        maxWidth="xs"
+        disableClose={isDeleting}
+        ariaLabel={t('movie_detail.confirm_delete')}
+        className="bg-[#111] border-red-900/30"
+      >
+        <div className="p-6">
+          <div className="flex justify-center mb-4">
+            <div className="w-14 h-14 rounded-full bg-red-900/40 border border-red-800/50 flex items-center justify-center">
+              <AlertTriangle size={26} className="text-red-500" />
+            </div>
+          </div>
+          <h2 className="text-lg font-black text-white text-center mb-2">{t('movie_detail.confirm_delete')}</h2>
+          <p className="text-slate-400 text-sm text-center leading-relaxed mb-6">{t('movie_detail.confirm_delete_movie')}</p>
+          <div className="flex justify-center gap-4 w-full">
+            <button
+              type="button"
+              onClick={() => setShowDeleteModal(false)}
+              disabled={isDeleting}
+              className="px-6 py-2.5 bg-[#222] hover:bg-[#333] active:scale-95 text-white rounded-full font-bold transition-all disabled:opacity-50 text-sm border border-white/10"
             >
-              {/* Icon */}
-              <div className="flex justify-center mb-4">
-                <div className="w-14 h-14 rounded-full bg-red-900/40 border border-red-800/50 flex items-center justify-center">
-                  <AlertTriangle size={26} className="text-red-500" />
-                </div>
-              </div>
-              {/* Text */}
-              <h2 className="text-lg font-black text-white text-center mb-2">{t('movie_detail.confirm_delete')}</h2>
-              <p className="text-slate-400 text-sm text-center leading-relaxed mb-6">{t('movie_detail.confirm_delete_movie')}</p>
-              {/* Buttons */}
-              <div className="flex justify-center gap-4 w-full">
-                <button
-                  onClick={() => !isDeleting && setShowDeleteModal(false)}
-                  disabled={isDeleting}
-                  className="px-6 py-2.5 bg-[#222] hover:bg-[#333] active:scale-95 text-white rounded-full font-bold transition-all disabled:opacity-50 text-sm border border-white/10"
-                >
-                  {t('common.cancel')}
-                </button>
-                <button
-                  onClick={handleDeleteMovie}
-                  disabled={isDeleting}
-                  className="px-6 py-2.5 bg-red-600 hover:bg-red-500 active:scale-95 text-white rounded-full font-black transition-all disabled:opacity-50 shadow-lg shadow-red-900/50 text-sm flex items-center justify-center gap-2 min-w-[100px]"
-                >
-                  {isDeleting ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={15} />}
-                  {t('common.delete')}
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+              {t('common.cancel')}
+            </button>
+            <button
+              type="button"
+              onClick={handleDeleteMovie}
+              disabled={isDeleting}
+              className="px-6 py-2.5 bg-red-600 hover:bg-red-500 active:scale-95 text-white rounded-full font-black transition-all disabled:opacity-50 shadow-lg shadow-red-900/50 text-sm flex items-center justify-center gap-2 min-w-[100px]"
+            >
+              {isDeleting ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={15} />}
+              {t('common.delete')}
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       {/* Score confirm modal */}
-      <AnimatePresence>
-        {showConfirmModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/80 backdrop-blur-sm z-[100] flex items-center justify-center p-4 sm:p-6"
+      <Modal
+        isOpen={showConfirmModal}
+        onClose={() => setShowConfirmModal(false)}
+        maxWidth="sm"
+        disableClose={isSaving}
+        ariaLabel={t('movie_detail.confirm_score_title')}
+      >
+        <div className="p-6 flex flex-col items-center text-center">
+          <div className="w-14 h-14 rounded-full bg-amber-500/10 flex items-center justify-center text-amber-500 mb-4 border border-amber-500/20">
+            <Star size={26} className="fill-current" />
+          </div>
+          <h2 className="text-lg font-black text-white mb-1">{t('movie_detail.confirm_score_title')}</h2>
+          <p className="text-slate-400 text-sm mb-6">
+            {people.find(p => String(p.id) === selectedPersonId)?.name} — <span className="text-white font-bold">{newScore}/10</span>
+          </p>
+        </div>
+        <div className="p-6 pt-0 flex gap-3 w-full">
+          <button
+            type="button"
             onClick={() => setShowConfirmModal(false)}
+            disabled={isSaving}
+            className="flex-1 py-3.5 bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm rounded-xl transition-all active:scale-95 border border-slate-700/50 disabled:opacity-50"
           >
-            <motion.div
-              variants={scaleIn}
-              initial="hidden"
-              animate="visible"
-              exit="exit"
-              className="bg-slate-900 border border-white/10 rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden"
-              onClick={e => e.stopPropagation()}
-            >
-              <div className="p-6 flex flex-col items-center text-center">
-                <div className="w-14 h-14 rounded-full bg-amber-500/10 flex items-center justify-center text-amber-500 mb-4 border border-amber-500/20">
-                  <Star size={26} className="fill-current" />
-                </div>
-                <h2 className="text-lg font-black text-white mb-1">{t('movie_detail.confirm_score_title')}</h2>
-                <p className="text-slate-400 text-sm mb-6">
-                  {people.find(p => String(p.id) === selectedPersonId)?.name} — <span className="text-white font-bold">{newScore}/10</span>
-                </p>
-              </div>
-              <div className="p-6 pt-0 flex gap-3 w-full">
-                <button
-                  onClick={() => setShowConfirmModal(false)}
-                  className="flex-1 py-3.5 bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm rounded-xl transition-all active:scale-95 border border-slate-700/50"
-                >
-                  {t('common.cancel')}
-                </button>
-                <button
-                  onClick={executeAddScore}
-                  className="flex-1 py-3.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm rounded-xl transition-all active:scale-95 shadow-lg shadow-amber-500/20"
-                >
-                  {t('movie_detail.confirm')}
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            {t('common.cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={executeAddScore}
+            disabled={isSaving}
+            className="flex-1 py-3.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm rounded-xl transition-all active:scale-95 shadow-lg shadow-amber-500/20 disabled:opacity-50"
+          >
+            {t('movie_detail.confirm')}
+          </button>
+        </div>
+      </Modal>
     </div>
   );
 };

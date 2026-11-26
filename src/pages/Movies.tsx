@@ -4,6 +4,7 @@ import { dbService } from '../services/dbService';
 
 import { MovieCard } from '../components/ui/MovieCard';
 import { motion, AnimatePresence } from 'framer-motion';
+import { Modal } from '../components/ui/Modal';
 
 import { useLanguage } from '../contexts/LanguageContext';
 import { useApp } from '../contexts/AppContext';
@@ -64,7 +65,11 @@ export const Movies: React.FC = () => {
   const toggleSelect = (id: number) => {
     setSelected(prev => {
       const next = new Set(prev);
-      next.has(id) ? next.delete(id) : next.add(id);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
       return next;
     });
   };
@@ -260,55 +265,47 @@ export const Movies: React.FC = () => {
       </AnimatePresence>
 
       {/* Delete confirm modal */}
-      <AnimatePresence>
-        {showDeleteConfirm && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/80 backdrop-blur-sm z-[100] flex items-center justify-center p-6"
-            onClick={() => !isDeleting && setShowDeleteConfirm(false)}
-          >
-            <motion.div
-              initial={{ scale: 0.92, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.92, opacity: 0 }}
-              transition={{ type: 'spring', damping: 28, stiffness: 320 }}
-              className="bg-[#111] border border-red-900/30 rounded-3xl w-full max-w-xs shadow-2xl shadow-black/60 p-6"
-              onClick={e => e.stopPropagation()}
+      <Modal
+        isOpen={showDeleteConfirm}
+        onClose={() => setShowDeleteConfirm(false)}
+        maxWidth="xs"
+        disableClose={isDeleting}
+        ariaLabel={language === 'th' ? `ลบ ${selected.size} เรื่อง?` : `Delete ${selected.size} movies?`}
+        className="bg-[#111] border-red-900/30"
+      >
+        <div className="p-6">
+          <div className="flex justify-center mb-4">
+            <div className="w-14 h-14 rounded-full bg-red-900/40 border border-red-800/50 flex items-center justify-center">
+              <AlertTriangle size={26} className="text-red-500" />
+            </div>
+          </div>
+          <h2 className="text-lg font-black text-white text-center mb-2">
+            {language === 'th' ? `ลบ ${selected.size} เรื่อง?` : `Delete ${selected.size} movie${selected.size > 1 ? 's' : ''}?`}
+          </h2>
+          <p className="text-slate-400 text-sm text-center leading-relaxed mb-6">
+            {language === 'th' ? 'ภาพยนตร์ที่เลือกและคะแนนทั้งหมดจะถูกลบถาวร' : 'Selected movies and all their ratings will be permanently deleted.'}
+          </p>
+          <div className="flex gap-3">
+            <button
+              type="button"
+              onClick={() => setShowDeleteConfirm(false)}
+              disabled={isDeleting}
+              className="flex-1 py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm rounded-2xl transition-all active:scale-95 disabled:opacity-50"
             >
-              <div className="flex justify-center mb-4">
-                <div className="w-14 h-14 rounded-full bg-red-900/40 border border-red-800/50 flex items-center justify-center">
-                  <AlertTriangle size={26} className="text-red-500" />
-                </div>
-              </div>
-              <h2 className="text-lg font-black text-white text-center mb-2">
-                {language === 'th' ? `ลบ ${selected.size} เรื่อง?` : `Delete ${selected.size} movie${selected.size > 1 ? 's' : ''}?`}
-              </h2>
-              <p className="text-slate-400 text-sm text-center leading-relaxed mb-6">
-                {language === 'th' ? 'ภาพยนตร์ที่เลือกและคะแนนทั้งหมดจะถูกลบถาวร' : 'Selected movies and all their ratings will be permanently deleted.'}
-              </p>
-              <div className="flex gap-3">
-                <button
-                  onClick={() => setShowDeleteConfirm(false)}
-                  disabled={isDeleting}
-                  className="flex-1 py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm rounded-2xl transition-all active:scale-95 disabled:opacity-50"
-                >
-                  {language === 'th' ? 'ยกเลิก' : 'Cancel'}
-                </button>
-                <button
-                  onClick={handleDeleteSelected}
-                  disabled={isDeleting}
-                  className="flex-1 py-3 bg-red-600 hover:bg-red-500 text-white font-black text-sm rounded-2xl transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2"
-                >
-                  {isDeleting ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
-                  {language === 'th' ? 'ลบทั้งหมด' : 'Delete All'}
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+              {language === 'th' ? 'ยกเลิก' : 'Cancel'}
+            </button>
+            <button
+              type="button"
+              onClick={handleDeleteSelected}
+              disabled={isDeleting}
+              className="flex-1 py-3 bg-red-600 hover:bg-red-500 text-white font-black text-sm rounded-2xl transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2"
+            >
+              {isDeleting ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
+              {language === 'th' ? 'ลบทั้งหมด' : 'Delete All'}
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

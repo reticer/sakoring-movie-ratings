@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { FileJson, ChevronRight, X, CheckCircle2, Download, Upload, AlertCircle, Loader2, Globe, Users, MessageSquareX, AlertTriangle } from 'lucide-react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { FileJson, ChevronRight, CheckCircle2, Download, Upload, AlertCircle, Loader2, Globe, Users, MessageSquareX, AlertTriangle } from 'lucide-react';
 import { dbService } from '../services/dbService';
 import { useLanguage } from '../contexts/LanguageContext';
 import { FamilyMembersModal } from '../components/ui/FamilyMembersModal';
+import { Modal } from '../components/ui/Modal';
 import { supabase } from '../api/supabaseClient';
 
 export const Settings: React.FC = () => {
@@ -31,8 +31,9 @@ export const Settings: React.FC = () => {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
       setStatus({ type: 'success', msg: 'Export successful!' });
-    } catch (err: any) {
-      setStatus({ type: 'error', msg: 'Export failed: ' + err.message });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setStatus({ type: 'error', msg: 'Export failed: ' + msg });
     } finally {
       setLoadingData(false);
     }
@@ -50,8 +51,9 @@ export const Settings: React.FC = () => {
         const parsed = JSON.parse(content);
         await dbService.importDatabase(parsed);
         setStatus({ type: 'success', msg: 'Import successful! The database has been updated.' });
-      } catch (err: any) {
-        setStatus({ type: 'error', msg: 'Import failed: ' + err.message });
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setStatus({ type: 'error', msg: 'Import failed: ' + msg });
       } finally {
         setLoadingData(false);
         e.target.value = '';
@@ -66,7 +68,7 @@ export const Settings: React.FC = () => {
       const { error } = await supabase.from('chat_messages').delete().neq('id', '00000000-0000-0000-0000-000000000000');
       if (error) throw error;
       setShowDeleteChatModal(false);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Delete chat failed:', err);
     } finally {
       setDeletingChat(false);
@@ -80,12 +82,10 @@ export const Settings: React.FC = () => {
         <p className="text-sm text-slate-400 mt-1 font-medium">{t('settings.desc')}</p>
       </header>
 
-      <div className="space-y-6">
-        <div
-          className="animate-card bg-slate-900/60 backdrop-blur-xl transform-gpu rounded-3xl overflow-hidden shadow-sm border border-slate-800/80"
-          style={{ animationDelay: '100ms' }}
-        >
-          {/* Language */}
+      <div className="space-y-4">
+        {/* Settings Group */}
+        <div className="bg-slate-900/60 backdrop-blur-md rounded-3xl border border-slate-800/80 overflow-hidden shadow-xl shadow-black/30">
+          {/* Language Selection */}
           <button onClick={() => setShowLangModal(true)} className="w-full flex items-center justify-between p-5 bg-transparent hover:bg-slate-800/50 active:bg-slate-800/80 transition-colors border-b border-slate-800/80 group">
             <div className="flex items-center gap-4">
               <div className="w-10 h-10 rounded-full bg-emerald-500/10 flex items-center justify-center text-emerald-500 group-hover:bg-emerald-500 group-hover:text-white transition-colors duration-300">
@@ -93,11 +93,26 @@ export const Settings: React.FC = () => {
               </div>
               <div className="flex flex-col text-left">
                 <span className="font-bold text-slate-200">{t('settings.language')}</span>
-                <span className="text-xs font-medium text-slate-500">{t('settings.language_desc')}</span>
+                <span className="text-xs font-medium text-slate-500">{language === 'th' ? 'ภาษาไทย (TH)' : 'English (EN)'}</span>
               </div>
             </div>
-            <div className="flex items-center gap-2 text-slate-500 group-hover:text-white transition-colors">
-              <span className="text-sm font-bold uppercase">{language}</span>
+            <div className="text-slate-500 group-hover:text-white transition-colors">
+              <ChevronRight size={20} />
+            </div>
+          </button>
+
+          {/* Family Members Management */}
+          <button onClick={() => setShowFamilyModal(true)} className="w-full flex items-center justify-between p-5 bg-transparent hover:bg-slate-800/50 active:bg-slate-800/80 transition-colors border-b border-slate-800/80 group">
+            <div className="flex items-center gap-4">
+              <div className="w-10 h-10 rounded-full bg-pink-500/10 flex items-center justify-center text-pink-500 group-hover:bg-pink-500 group-hover:text-white transition-colors duration-300">
+                <Users size={20} />
+              </div>
+              <div className="flex flex-col text-left">
+                <span className="font-bold text-slate-200">{t('people.title')}</span>
+                <span className="text-xs font-medium text-slate-500">{t('people.desc')}</span>
+              </div>
+            </div>
+            <div className="text-slate-500 group-hover:text-white transition-colors">
               <ChevronRight size={20} />
             </div>
           </button>
@@ -119,29 +134,8 @@ export const Settings: React.FC = () => {
             </div>
           </button>
 
-          {/* Family Management */}
-          <button onClick={() => setShowFamilyModal(true)} className="w-full flex items-center justify-between p-5 bg-transparent hover:bg-slate-800/50 active:bg-slate-800/80 transition-colors group">
-            <div className="flex items-center gap-4">
-              <div className="w-10 h-10 rounded-full bg-pink-500/10 flex items-center justify-center text-pink-500 group-hover:bg-pink-500 group-hover:text-white transition-colors duration-300">
-                <Users size={20} />
-              </div>
-              <div className="flex flex-col text-left">
-                <span className="font-bold text-slate-200">{t('people.title')}</span>
-                <span className="text-xs font-medium text-slate-500">{t('people.desc')}</span>
-              </div>
-            </div>
-            <div className="text-slate-500 group-hover:text-white transition-colors">
-              <ChevronRight size={20} />
-            </div>
-          </button>
-        </div>
-
-        {/* Danger Zone */}
-        <div
-          className="animate-card bg-slate-900/60 backdrop-blur-xl rounded-3xl overflow-hidden shadow-sm border border-red-900/30"
-          style={{ animationDelay: '200ms' }}
-        >
-          <button onClick={() => setShowDeleteChatModal(true)} className="w-full flex items-center justify-between p-5 bg-transparent hover:bg-red-500/5 active:bg-red-500/10 transition-colors group">
+          {/* Delete All Chat */}
+          <button onClick={() => setShowDeleteChatModal(true)} className="w-full flex items-center justify-between p-5 bg-transparent hover:bg-red-500/10 active:bg-red-500/20 transition-colors group">
             <div className="flex items-center gap-4">
               <div className="w-10 h-10 rounded-full bg-red-500/10 flex items-center justify-center text-red-500 group-hover:bg-red-500 group-hover:text-white transition-colors duration-300">
                 <MessageSquareX size={20} />
@@ -164,108 +158,96 @@ export const Settings: React.FC = () => {
 
 
       {/* Data Management Modal */}
-      <AnimatePresence>
-        {showDataModal && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-black/80 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
-            <motion.div initial={{ scale: 0.9, opacity: 0, y: 20 }} animate={{ scale: 1, opacity: 1, y: 0 }} exit={{ scale: 0.9, opacity: 0, y: 20 }} transition={{ type: 'spring', damping: 25, stiffness: 300 }} className="bg-slate-900/90 backdrop-blur-xl rounded-3xl w-full max-w-lg flex flex-col shadow-2xl shadow-black/80 border border-slate-800">
-              <div className="p-5 border-b border-slate-800 flex justify-between items-center">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-blue-500/20 flex items-center justify-center text-blue-500"><FileJson size={16} /></div>
-                  <h2 className="text-lg font-bold text-white">{t('settings.data_management')}</h2>
-                </div>
-                <button onClick={() => setShowDataModal(false)} className="w-8 h-8 rounded-full bg-slate-800 text-slate-400 flex items-center justify-center hover:bg-slate-700 hover:text-white transition-all active:scale-90"><X size={18} /></button>
-              </div>
-              <div className="p-6 space-y-6">
-                <p className="text-slate-400 text-sm font-medium">{t('settings.data_desc')}</p>
-                {status.msg && (
-                  <div className={`p-4 rounded-xl flex items-center gap-3 border ${status.type === 'success' ? 'bg-green-500/10 text-green-400 border-green-500/20' : 'bg-red-500/10 text-red-500 border-red-500/20'}`}>
-                    {status.type === 'error' ? <AlertCircle size={20} className="shrink-0" /> : <CheckCircle2 size={20} className="shrink-0" />}
-                    <p className="font-medium text-sm">{status.msg}</p>
-                  </div>
-                )}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="bg-slate-800/40 rounded-2xl p-5 flex flex-col items-center text-center border border-slate-700/50 hover:bg-slate-800/60 transition-colors group">
-                    <div className="w-12 h-12 bg-slate-800 rounded-xl flex items-center justify-center text-slate-400 mb-4 group-hover:text-white transition-colors"><Download size={24} /></div>
-                    <h3 className="font-bold text-slate-200 mb-2">{t('settings.export')}</h3>
-                    <p className="text-xs text-slate-500 mb-6 flex-1">{t('settings.export_desc')}</p>
-                    <button onClick={handleExport} disabled={loadingData} className="w-full px-4 py-3 bg-slate-700 hover:bg-slate-600 text-white rounded-xl font-bold transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2 text-sm">
-                      {loadingData ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
-                      {t('settings.export')}
-                    </button>
-                  </div>
-                  <div className="bg-slate-800/40 rounded-2xl p-5 flex flex-col items-center text-center border border-slate-700/50 hover:border-red-500/30 transition-colors group">
-                    <div className="w-12 h-12 bg-red-500/10 rounded-xl flex items-center justify-center text-red-500 mb-4 group-hover:bg-red-500/20 transition-colors"><Upload size={24} /></div>
-                    <h3 className="font-bold text-slate-200 mb-2">{t('settings.import')}</h3>
-                    <p className="text-xs text-slate-500 mb-6 flex-1">{t('settings.import_desc')}</p>
-                    <label className={`w-full px-4 py-3 bg-gradient-to-br from-red-500 to-red-700 hover:from-red-400 hover:to-red-600 text-white rounded-xl font-bold transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer text-sm ${loadingData ? 'opacity-50 pointer-events-none' : ''}`}>
-                      {loadingData ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
-                      {loadingData ? t('settings.processing') : t('settings.select_file')}
-                      <input type="file" accept=".json" onChange={handleImport} className="hidden" />
-                    </label>
-                  </div>
-                </div>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <Modal
+        isOpen={showDataModal}
+        onClose={() => setShowDataModal(false)}
+        maxWidth="lg"
+        disableClose={loadingData}
+        title={t('settings.data_management')}
+        icon={<FileJson size={16} />}
+      >
+        <div className="p-6 space-y-6">
+          <p className="text-slate-400 text-sm font-medium">{t('settings.data_desc')}</p>
+          {status.msg && (
+            <div className={`p-4 rounded-xl flex items-center gap-3 border ${status.type === 'success' ? 'bg-green-500/10 text-green-400 border-green-500/20' : 'bg-red-500/10 text-red-500 border-red-500/20'}`}>
+              {status.type === 'error' ? <AlertCircle size={20} className="shrink-0" /> : <CheckCircle2 size={20} className="shrink-0" />}
+              <p className="font-medium text-sm">{status.msg}</p>
+            </div>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="bg-slate-800/40 rounded-2xl p-5 flex flex-col items-center text-center border border-slate-700/50 hover:bg-slate-800/60 transition-colors group">
+              <div className="w-12 h-12 bg-slate-800 rounded-xl flex items-center justify-center text-slate-400 mb-4 group-hover:text-white transition-colors"><Download size={24} /></div>
+              <h3 className="font-bold text-slate-200 mb-2">{t('settings.export')}</h3>
+              <p className="text-xs text-slate-500 mb-6 flex-1">{t('settings.export_desc')}</p>
+              <button type="button" onClick={handleExport} disabled={loadingData} className="w-full px-4 py-3 bg-slate-700 hover:bg-slate-600 text-white rounded-xl font-bold transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2 text-sm">
+                {loadingData ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
+                {t('settings.export')}
+              </button>
+            </div>
+            <div className="bg-slate-800/40 rounded-2xl p-5 flex flex-col items-center text-center border border-slate-700/50 hover:border-red-500/30 transition-colors group">
+              <div className="w-12 h-12 bg-red-500/10 rounded-xl flex items-center justify-center text-red-500 mb-4 group-hover:bg-red-500/20 transition-colors"><Upload size={24} /></div>
+              <h3 className="font-bold text-slate-200 mb-2">{t('settings.import')}</h3>
+              <p className="text-xs text-slate-500 mb-6 flex-1">{t('settings.import_desc')}</p>
+              <label className={`w-full px-4 py-3 bg-gradient-to-br from-red-500 to-red-700 hover:from-red-400 hover:to-red-600 text-white rounded-xl font-bold transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer text-sm ${loadingData ? 'opacity-50 pointer-events-none' : ''}`}>
+                {loadingData ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
+                {loadingData ? t('settings.processing') : t('settings.select_file')}
+                <input type="file" accept=".json" onChange={handleImport} className="hidden" />
+              </label>
+            </div>
+          </div>
+        </div>
+      </Modal>
 
       {/* Language Modal */}
-      <AnimatePresence>
-        {showLangModal && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-black/80 backdrop-blur-sm z-[60] flex items-center justify-center p-4">
-            <motion.div initial={{ scale: 0.9, opacity: 0, y: 20 }} animate={{ scale: 1, opacity: 1, y: 0 }} exit={{ scale: 0.9, opacity: 0, y: 20 }} transition={{ type: 'spring', damping: 25, stiffness: 300 }} className="bg-slate-900/90 backdrop-blur-xl rounded-3xl w-full max-w-md flex flex-col shadow-2xl shadow-black/80 border border-slate-800">
-              <div className="p-5 border-b border-slate-800 flex justify-between items-center">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-emerald-500/20 flex items-center justify-center text-emerald-500"><Globe size={16} /></div>
-                  <h2 className="text-lg font-bold text-white">{t('settings.language')}</h2>
-                </div>
-                <button onClick={() => setShowLangModal(false)} className="w-8 h-8 rounded-full bg-slate-800 text-slate-400 flex items-center justify-center hover:bg-slate-700 hover:text-white transition-all active:scale-90"><X size={18} /></button>
-              </div>
-              <div className="p-6 space-y-3">
-                <button onClick={() => { setLanguage('th'); setShowLangModal(false); }} className={`w-full flex items-center justify-between px-5 py-4 rounded-xl border font-bold transition-all ${language === 'th' ? 'bg-red-500/10 border-red-500 text-red-500' : 'bg-slate-800/50 border-slate-700 text-slate-300 hover:bg-slate-700 hover:text-white'}`}>
-                  <span>ภาษาไทย (TH)</span>
-                  {language === 'th' && <CheckCircle2 size={20} />}
-                </button>
-                <button onClick={() => { setLanguage('en'); setShowLangModal(false); }} className={`w-full flex items-center justify-between px-5 py-4 rounded-xl border font-bold transition-all ${language === 'en' ? 'bg-red-500/10 border-red-500 text-red-500' : 'bg-slate-800/50 border-slate-700 text-slate-300 hover:bg-slate-700 hover:text-white'}`}>
-                  <span>English (EN)</span>
-                  {language === 'en' && <CheckCircle2 size={20} />}
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <Modal
+        isOpen={showLangModal}
+        onClose={() => setShowLangModal(false)}
+        maxWidth="md"
+        title={t('settings.language')}
+        icon={<Globe size={16} />}
+      >
+        <div className="p-6 space-y-3">
+          <button type="button" onClick={() => { setLanguage('th'); setShowLangModal(false); }} className={`w-full flex items-center justify-between px-5 py-4 rounded-xl border font-bold transition-all ${language === 'th' ? 'bg-red-500/10 border-red-500 text-red-500' : 'bg-slate-800/50 border-slate-700 text-slate-300 hover:bg-slate-700 hover:text-white'}`}>
+            <span>ภาษาไทย (TH)</span>
+            {language === 'th' && <CheckCircle2 size={20} />}
+          </button>
+          <button type="button" onClick={() => { setLanguage('en'); setShowLangModal(false); }} className={`w-full flex items-center justify-between px-5 py-4 rounded-xl border font-bold transition-all ${language === 'en' ? 'bg-red-500/10 border-red-500 text-red-500' : 'bg-slate-800/50 border-slate-700 text-slate-300 hover:bg-slate-700 hover:text-white'}`}>
+            <span>English (EN)</span>
+            {language === 'en' && <CheckCircle2 size={20} />}
+          </button>
+        </div>
+      </Modal>
 
       {/* Delete Chat Confirmation Modal */}
-      <AnimatePresence>
-        {showDeleteChatModal && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 bg-black/80 backdrop-blur-sm z-[60] flex items-center justify-center p-4" onClick={() => !deletingChat && setShowDeleteChatModal(false)}>
-            <motion.div initial={{ scale: 0.9, opacity: 0, y: 20 }} animate={{ scale: 1, opacity: 1, y: 0 }} exit={{ scale: 0.9, opacity: 0, y: 20 }} transition={{ type: 'spring', damping: 25, stiffness: 300 }} className="bg-slate-900/90 backdrop-blur-xl rounded-3xl w-full max-w-sm flex flex-col shadow-2xl shadow-black/80 border border-red-900/40" onClick={(e) => e.stopPropagation()}>
-              <div className="p-6 flex flex-col items-center text-center">
-                <div className="w-16 h-16 rounded-full bg-red-500/10 flex items-center justify-center text-red-500 mb-5 border border-red-500/20">
-                  <AlertTriangle size={30} />
-                </div>
-                <h2 className="text-xl font-black text-white mb-2">
-                  {language === 'th' ? 'ลบแชทถาวร?' : 'Clear All Chats?'}
-                </h2>
-                <p className="text-slate-400 text-sm font-medium leading-relaxed mb-8">
-                  {language === 'th' ? 'ข้อความแชททั้งหมดจะถูกลบอย่างถาวร และไม่สามารถกู้คืนได้ คุณยืนยันที่จะลบหรือไม่?' : 'All chat messages will be permanently deleted and cannot be recovered. Are you sure?'}
-                </p>
-                <div className="flex gap-3 w-full">
-                  <button onClick={() => setShowDeleteChatModal(false)} disabled={deletingChat} className="flex-1 py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl transition-all active:scale-95 disabled:opacity-50">
-                    {language === 'th' ? 'ยกเลิก' : 'Cancel'}
-                  </button>
-                  <button onClick={handleDeleteChat} disabled={deletingChat} className="flex-1 py-3 bg-gradient-to-br from-red-600 to-red-800 hover:from-red-500 hover:to-red-700 text-white font-bold rounded-xl transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2">
-                    {deletingChat && <Loader2 size={16} className="animate-spin" />}
-                    {language === 'th' ? 'ลบทั้งหมด' : 'Delete All'}
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <Modal
+        isOpen={showDeleteChatModal}
+        onClose={() => setShowDeleteChatModal(false)}
+        maxWidth="sm"
+        disableClose={deletingChat}
+        ariaLabel={language === 'th' ? 'ลบแชทถาวร?' : 'Clear All Chats?'}
+        className="border-red-900/40"
+      >
+        <div className="p-6 flex flex-col items-center text-center">
+          <div className="w-16 h-16 rounded-full bg-red-500/10 flex items-center justify-center text-red-500 mb-5 border border-red-500/20">
+            <AlertTriangle size={30} />
+          </div>
+          <h2 className="text-xl font-black text-white mb-2">
+            {language === 'th' ? 'ลบแชทถาวร?' : 'Clear All Chats?'}
+          </h2>
+          <p className="text-slate-400 text-sm font-medium leading-relaxed mb-8">
+            {language === 'th' ? 'ข้อความแชททั้งหมดจะถูกลบอย่างถาวร และไม่สามารถกู้คืนได้ คุณยืนยันที่จะลบหรือไม่?' : 'All chat messages will be permanently deleted and cannot be recovered. Are you sure?'}
+          </p>
+          <div className="flex gap-3 w-full">
+            <button type="button" onClick={() => setShowDeleteChatModal(false)} disabled={deletingChat} className="flex-1 py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl transition-all active:scale-95 disabled:opacity-50">
+              {language === 'th' ? 'ยกเลิก' : 'Cancel'}
+            </button>
+            <button type="button" onClick={handleDeleteChat} disabled={deletingChat} className="flex-1 py-3 bg-gradient-to-br from-red-600 to-red-800 hover:from-red-500 hover:to-red-700 text-white font-bold rounded-xl transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2">
+              {deletingChat && <Loader2 size={16} className="animate-spin" />}
+              {language === 'th' ? 'ลบทั้งหมด' : 'Delete All'}
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       {/* Family Members Modal */}
       <FamilyMembersModal isOpen={showFamilyModal} onClose={() => setShowFamilyModal(false)} />

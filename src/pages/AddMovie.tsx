@@ -3,9 +3,8 @@ import { useApp } from '../contexts/AppContext';
 import { Search, Loader2, Film, ImageOff, ChevronLeft, AlertCircle, PlusCircle, Users, CheckCircle2, Star } from 'lucide-react';
 import { dbService } from '../services/dbService';
 import type { Person, Movie } from '../types';
-import { motion, AnimatePresence } from 'framer-motion';
-import { scaleIn } from '../utils/animations';
 import { useLanguage } from '../contexts/LanguageContext';
+import { Modal } from '../components/ui/Modal';
 
 export const AddMovie: React.FC = () => {
   const { t } = useLanguage();
@@ -297,60 +296,52 @@ export const AddMovie: React.FC = () => {
       )}
 
       {/* Score confirm modal */}
-      <AnimatePresence>
-        {showConfirmModal && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/80 backdrop-blur-sm z-[100] flex items-center justify-center p-4 sm:p-6"
+      <Modal
+        isOpen={showConfirmModal}
+        onClose={() => setShowConfirmModal(false)}
+        maxWidth="sm"
+        disableClose={submitting}
+        ariaLabel={t('movie_detail.confirm_score_title')}
+      >
+        <div className="p-6 flex flex-col items-center text-center">
+          <div className="w-14 h-14 rounded-full bg-amber-500/10 flex items-center justify-center text-amber-500 mb-4 border border-amber-500/20">
+            <Star size={26} className="fill-current" />
+          </div>
+          <h2 className="text-lg font-black text-white mb-1">{t('movie_detail.confirm_score_title')}</h2>
+          <div className="text-slate-400 text-sm mb-6 flex flex-wrap gap-2 justify-center">
+            {Object.entries(scores)
+              .filter(([_, val]) => val !== '' && val !== null)
+              .map(([personId, val], idx, arr) => {
+                const person = people.find(p => String(p.id) === personId);
+                return (
+                  <span key={personId}>
+                    {person?.name} <span className="text-white font-bold">{val}/10</span>
+                    {idx < arr.length - 1 && ', '}
+                  </span>
+                );
+              })}
+          </div>
+        </div>
+        <div className="p-6 pt-0 flex justify-center gap-4 w-full">
+          <button
+            type="button"
             onClick={() => setShowConfirmModal(false)}
+            disabled={submitting}
+            className="px-8 py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm rounded-full transition-all active:scale-95 border border-slate-700/50 disabled:opacity-50"
           >
-            <motion.div
-              variants={scaleIn}
-              initial="hidden"
-              animate="visible"
-              exit="exit"
-              className="bg-slate-900 border border-white/10 rounded-3xl w-full max-w-sm shadow-2xl overflow-hidden"
-              onClick={e => e.stopPropagation()}
-            >
-              <div className="p-6 flex flex-col items-center text-center">
-                <div className="w-14 h-14 rounded-full bg-amber-500/10 flex items-center justify-center text-amber-500 mb-4 border border-amber-500/20">
-                  <Star size={26} className="fill-current" />
-                </div>
-                <h2 className="text-lg font-black text-white mb-1">{t('movie_detail.confirm_score_title')}</h2>
-                <div className="text-slate-400 text-sm mb-6 flex flex-wrap gap-2 justify-center">
-                  {Object.entries(scores)
-                    .filter(([_, val]) => val !== '' && val !== null)
-                    .map(([personId, val], idx, arr) => {
-                      const person = people.find(p => String(p.id) === personId);
-                      return (
-                        <span key={personId}>
-                          {person?.name} <span className="text-white font-bold">{val}/10</span>
-                          {idx < arr.length - 1 && ', '}
-                        </span>
-                      );
-                    })}
-                </div>
-              </div>
-              <div className="p-6 pt-0 flex justify-center gap-4 w-full">
-                <button
-                  onClick={() => setShowConfirmModal(false)}
-                  className="px-8 py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm rounded-full transition-all active:scale-95 border border-slate-700/50"
-                >
-                  {t('common.cancel')}
-                </button>
-                <button
-                  onClick={handleSaveMovie}
-                  className="px-8 py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm rounded-full transition-all active:scale-95 shadow-lg shadow-amber-500/20"
-                >
-                  {t('movie_detail.confirm')}
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+            {t('common.cancel')}
+          </button>
+          <button
+            type="button"
+            onClick={handleSaveMovie}
+            disabled={submitting}
+            className="px-8 py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-sm rounded-full transition-all active:scale-95 shadow-lg shadow-amber-500/20 disabled:opacity-50 flex items-center justify-center gap-2"
+          >
+            {submitting ? <Loader2 size={16} className="animate-spin" /> : null}
+            {t('movie_detail.confirm')}
+          </button>
+        </div>
+      </Modal>
     </div>
   );
 };

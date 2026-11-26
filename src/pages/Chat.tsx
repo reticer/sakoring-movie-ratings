@@ -5,7 +5,7 @@ import { getMyIdentity, randomizeIdentity } from '../utils/identity';
 import { Send, Image as ImageIcon, RefreshCw, X, Download, Paperclip, FileText } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
-import { motion, AnimatePresence } from 'framer-motion';
+import { Modal } from '../components/ui/Modal';
 
 export const Chat: React.FC = () => {
   const [identity, setIdentity] = useState('');
@@ -345,16 +345,18 @@ export const Chat: React.FC = () => {
       </div>
 
       {/* Media Preview Modal */}
-      <AnimatePresence>
+      <Modal
+        fullscreen
+        isOpen={!!previewMedia}
+        onClose={() => setPreviewMedia(null)}
+        backdropClassName="bg-black/90"
+        ariaLabel="Media Preview"
+      >
         {previewMedia && (
-          <motion.div 
-            initial={{ opacity: 0 }} 
-            animate={{ opacity: 1 }} 
-            exit={{ opacity: 0 }} 
-            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/90 backdrop-blur-md transform-gpu p-4"
-          >
+          <div className="relative w-full h-full flex flex-col items-center justify-center p-4">
             <div className="absolute top-0 left-0 right-0 p-4 pb-safe flex justify-between items-center bg-gradient-to-b from-black/80 to-transparent z-10">
               <button 
+                type="button"
                 onClick={() => setPreviewMedia(null)}
                 className="p-3 bg-white/10 hover:bg-white/20 text-white rounded-full backdrop-blur-md transition-all active:scale-95 shrink-0"
               >
@@ -366,6 +368,7 @@ export const Chat: React.FC = () => {
                  </span>
               </div>
               <button 
+                type="button"
                 onClick={() => downloadMedia(previewMedia)}
                 className="p-3 bg-red-600 hover:bg-red-500 text-white rounded-full shadow-lg transition-all active:scale-95 flex items-center gap-2 shrink-0"
               >
@@ -373,13 +376,7 @@ export const Chat: React.FC = () => {
                 <span className="text-sm font-bold pr-1 hidden sm:inline">บันทึก</span>
               </button>
             </div>
-            <motion.div 
-              initial={{ scale: 0.9, opacity: 0 }} 
-              animate={{ scale: 1, opacity: 1 }} 
-              exit={{ scale: 0.9, opacity: 0 }}
-              transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-              className="relative w-full max-w-4xl h-[80vh] flex items-center justify-center mt-12"
-            >
+            <div className="relative w-full max-w-4xl h-[80vh] flex items-center justify-center mt-12">
               {previewMedia.type === 'image' ? (
                 <img 
                   src={previewMedia.url} 
@@ -394,10 +391,10 @@ export const Chat: React.FC = () => {
                   title="File Preview"
                 />
               )}
-            </motion.div>
-          </motion.div>
+            </div>
+          </div>
         )}
-      </AnimatePresence>
+      </Modal>
     </div>
   );
 };

@@ -230,24 +230,24 @@ export const Modal: React.FC<ModalProps> = ({
               className={
                 fullscreen
                   ? `pointer-events-auto relative w-full h-full flex flex-col ${className}`
-                  : `pointer-events-auto relative w-full ${resolvedMaxWidth} bg-slate-900/95 backdrop-blur-xl border border-slate-800 rounded-3xl shadow-2xl shadow-black/80 flex flex-col overflow-hidden max-h-[90vh] ${className}`
+                  : `pointer-events-auto relative w-full ${resolvedMaxWidth} bg-slate-900/95 backdrop-blur-xl border border-white/[0.08] rounded-3xl shadow-2xl shadow-black/80 flex flex-col overflow-hidden max-h-[90vh] ${className}`
               }
             >
               {/* Optional Standard Header */}
               {title && (
-                <div className="p-5 border-b border-slate-800/80 flex justify-between items-center bg-slate-900/60 shrink-0">
-                  <div className="flex items-center gap-3 overflow-hidden">
+                <div className="px-5 pt-5 pb-4 border-b border-white/[0.06] flex justify-between items-center shrink-0">
+                  <div className="flex items-center gap-2.5 overflow-hidden">
                     {icon && (
-                      <div className="w-9 h-9 rounded-full bg-red-500/10 text-red-500 flex items-center justify-center shrink-0 border border-red-500/20">
+                      <span className="text-slate-400 flex items-center justify-center shrink-0">
                         {icon}
-                      </div>
+                      </span>
                     )}
                     <div className="flex flex-col truncate">
                       <h2 id={titleId} className="text-lg font-bold text-white truncate">
                         {title}
                       </h2>
                       {subtitle && (
-                        <p className="text-xs text-slate-400 font-medium truncate">
+                        <p className="text-xs text-slate-400 font-medium truncate mt-0.5">
                           {subtitle}
                         </p>
                       )}
@@ -260,9 +260,9 @@ export const Modal: React.FC<ModalProps> = ({
                       aria-label={closeButtonAriaLabel}
                       disabled={disableClose}
                       onClick={onClose}
-                      className="w-8 h-8 rounded-full bg-slate-800 text-slate-400 flex items-center justify-center hover:bg-slate-700 hover:text-white transition-all active:scale-90 disabled:opacity-40 disabled:cursor-not-allowed shrink-0 ml-3"
+                      className="w-8 h-8 rounded-full bg-white/[0.06] text-slate-400 flex items-center justify-center hover:bg-white/[0.12] hover:text-white transition-colors active:scale-90 disabled:opacity-40 disabled:cursor-not-allowed shrink-0 ml-3"
                     >
-                      <X size={18} />
+                      <X size={16} />
                     </button>
                   )}
                 </div>

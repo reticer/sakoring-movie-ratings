@@ -1,11 +1,11 @@
-
 import { Layout } from './components/layout/Layout';
 import { Dashboard } from './pages/Dashboard';
-import { AddMovie } from './pages/AddMovie';
 import { Movies } from './pages/Movies';
 import { MovieDetail } from './pages/MovieDetail';
-import { Chat } from './pages/Chat';
+import { Watchlist } from './pages/Watchlist';
+import { Calendar } from './pages/Calendar';
 import { Settings } from './pages/Settings';
+import { NewYearEventGate } from './components/events/NewYearEventGate';
 import { LanguageProvider } from './contexts/LanguageContext';
 import { AppProvider, useApp } from './contexts/AppContext';
 
@@ -16,14 +16,14 @@ const AppContent = () => {
     switch (currentPath) {
       case '/':
         return <Dashboard />;
-      case '/add-movie':
-        return <AddMovie />;
       case '/movies':
         return <Movies />;
       case '/movies/detail':
         return <MovieDetail />;
-      case '/chat':
-        return <Chat />;
+      case '/watchlist':
+        return <Watchlist />;
+      case '/calendar':
+        return <Calendar />;
       case '/settings':
         return <Settings />;
       default:
@@ -32,9 +32,12 @@ const AppContent = () => {
   };
 
   return (
-    <Layout>
-      {renderContent()}
-    </Layout>
+    <>
+      <Layout>
+        {renderContent()}
+      </Layout>
+      <NewYearEventGate />
+    </>
   );
 };
 

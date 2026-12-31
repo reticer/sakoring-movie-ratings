@@ -1,200 +1,315 @@
 import React, { useState } from 'react';
-import { FileJson, ChevronRight, CheckCircle2, Download, Upload, AlertCircle, Loader2, Globe, Users, MessageSquareX, AlertTriangle } from 'lucide-react';
+import {
+  ChevronRight,
+  Check,
+  Loader2,
+  Globe,
+  Users,
+  History,
+  Film,
+  Heart,
+  Star,
+  Calendar,
+  Trash2,
+  Bell,
+  Sparkles,
+} from 'lucide-react';
+import toast from 'react-hot-toast';
 import { dbService } from '../services/dbService';
+import {
+  notificationService,
+  type NotificationPreferences,
+  type NotificationStatus,
+} from '../services/notificationService';
 import { useLanguage } from '../contexts/LanguageContext';
+import { useApp } from '../contexts/AppContext';
 import { FamilyMembersModal } from '../components/ui/FamilyMembersModal';
 import { Modal } from '../components/ui/Modal';
-import { supabase } from '../api/supabaseClient';
+import type { ActivityLog } from '../types';
+import { formatDisplayDate, isoToLocalDateString } from '../utils/date';
+import { isNewYear2026EventActive, NY2026_OPEN_EVENT } from '../utils/wrapped2026';
+
+const ACTION_META: Record<string, { labelTh: string; labelEn: string; iconColor: string; icon: typeof Film }> = {
+  add_movie: { labelTh: 'เพิ่มหนังเข้าคลัง', labelEn: 'Added Movie', iconColor: 'text-red-400', icon: Film },
+  add_score: { labelTh: 'ให้คะแนนหนัง', labelEn: 'Rated Movie', iconColor: 'text-amber-400', icon: Star },
+  add_watchlist: { labelTh: 'เพิ่มอยากดู', labelEn: 'Added Watchlist', iconColor: 'text-rose-400', icon: Heart },
+  remove_watchlist: { labelTh: 'นำออกจากอยากดู', labelEn: 'Removed Watchlist', iconColor: 'text-slate-500', icon: Heart },
+  log_watch: { labelTh: 'บันทึกวันดูหนัง', labelEn: 'Logged Watch', iconColor: 'text-blue-400', icon: Calendar },
+  delete_watch_log: { labelTh: 'ลบบันทึกวันดู', labelEn: 'Removed Watch Log', iconColor: 'text-slate-500', icon: Trash2 },
+  delete_movie: { labelTh: 'ลบภาพยนตร์', labelEn: 'Deleted Movie', iconColor: 'text-red-400', icon: Trash2 },
+  add_person: { labelTh: 'เพิ่มสมาชิก', labelEn: 'Added Member', iconColor: 'text-emerald-400', icon: Users },
+};
+
+const ToggleSwitch: React.FC<{
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (next: boolean) => void;
+  ariaLabel: string;
+}> = ({ checked, disabled = false, onChange, ariaLabel }) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={checked}
+    aria-label={ariaLabel}
+    disabled={disabled}
+    onClick={() => onChange(!checked)}
+    className={`relative w-12 h-7 rounded-full transition-colors shrink-0 disabled:opacity-40 ${
+      checked ? 'bg-red-600' : 'bg-white/15'
+    }`}
+  >
+    <span
+      className={`absolute top-0.5 left-0.5 w-6 h-6 rounded-full bg-white shadow transition-transform ${
+        checked ? 'translate-x-5' : 'translate-x-0'
+      }`}
+    />
+  </button>
+);
 
 export const Settings: React.FC = () => {
   const { t, language, setLanguage } = useLanguage();
-  const [showDataModal, setShowDataModal] = useState(false);
+  const { peopleCount } = useApp();
+
   const [showLangModal, setShowLangModal] = useState(false);
   const [showFamilyModal, setShowFamilyModal] = useState(false);
-  const [showDeleteChatModal, setShowDeleteChatModal] = useState(false);
-  const [deletingChat, setDeletingChat] = useState(false);
-  const [loadingData, setLoadingData] = useState(false);
-  const [status, setStatus] = useState<{ type: 'success' | 'error', msg: string }>({ type: 'success', msg: '' });
+  const [showActivityModal, setShowActivityModal] = useState(false);
+  const [showNotifModal, setShowNotifModal] = useState(false);
 
-  const handleExport = async () => {
-    try {
-      setLoadingData(true);
-      setStatus({ type: 'success', msg: '' });
-      const data = await dbService.exportDatabase();
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `family_movie_ratings_backup_${new Date().toISOString().split('T')[0]}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      setStatus({ type: 'success', msg: 'Export successful!' });
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setStatus({ type: 'error', msg: 'Export failed: ' + msg });
-    } finally {
-      setLoadingData(false);
-    }
+  const [notifPrefs, setNotifPrefs] = useState<NotificationPreferences>(() =>
+    notificationService.getPreferences()
+  );
+  const [notifStatus, setNotifStatus] = useState<NotificationStatus>(() =>
+    notificationService.getStatus()
+  );
+  const [updatingNotif, setUpdatingNotif] = useState(false);
+  const [sendingTest, setSendingTest] = useState(false);
+
+  const [activityLogs, setActivityLogs] = useState<ActivityLog[]>([]);
+  const [loadingLogs, setLoadingLogs] = useState(false);
+  const [missingLogTable, setMissingLogTable] = useState(false);
+
+  const openNotifModal = () => {
+    setNotifPrefs(notificationService.getPreferences());
+    setNotifStatus(notificationService.getStatus());
+    setShowNotifModal(true);
   };
 
-  const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = async (event) => {
-      try {
-        setLoadingData(true);
-        setStatus({ type: 'success', msg: '' });
-        const content = event.target?.result as string;
-        const parsed = JSON.parse(content);
-        await dbService.importDatabase(parsed);
-        setStatus({ type: 'success', msg: 'Import successful! The database has been updated.' });
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : String(err);
-        setStatus({ type: 'error', msg: 'Import failed: ' + msg });
-      } finally {
-        setLoadingData(false);
-        e.target.value = '';
+  const handleToggleMasterNotif = async (enable: boolean) => {
+    setUpdatingNotif(true);
+    try {
+      const result = await notificationService.setMasterEnabled(enable, language);
+      setNotifPrefs(result.prefs);
+      setNotifStatus(notificationService.getStatus());
+      if (!result.ok && result.reason === 'denied') {
+        toast.error(t('settings.notif_denied_hint'));
       }
-    };
-    reader.readAsText(file);
-  };
-
-  const handleDeleteChat = async () => {
-    setDeletingChat(true);
-    try {
-      const { error } = await supabase.from('chat_messages').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-      if (error) throw error;
-      setShowDeleteChatModal(false);
-    } catch (err: unknown) {
-      console.error('Delete chat failed:', err);
     } finally {
-      setDeletingChat(false);
+      setUpdatingNotif(false);
     }
   };
+
+  const handleToggleWatchlist1d = async (enable: boolean) => {
+    const next = await notificationService.setWatchlistOneDayEnabled(enable, language);
+    setNotifPrefs(next);
+  };
+
+  const handleSendTest = async () => {
+    setSendingTest(true);
+    try {
+      const sent = await notificationService.sendTestNotification(language);
+      if (sent) {
+        toast.success(t('settings.notif_test_sent'));
+      } else {
+        toast.error(t('settings.notif_denied_hint'));
+      }
+    } finally {
+      setSendingTest(false);
+    }
+  };
+
+  const openActivityModal = async () => {
+    setShowActivityModal(true);
+    setLoadingLogs(true);
+    try {
+      const res = await dbService.getActivityLogs(100);
+      setActivityLogs(res.data);
+      setMissingLogTable(res.missingTable);
+    } catch (err) {
+      console.error('Failed to load activity logs:', err);
+      setActivityLogs([]);
+    } finally {
+      setLoadingLogs(false);
+    }
+  };
+
+  const getNotifHint = (): string | null => {
+    if (notifStatus.platform === 'ios-needs-homescreen') return t('settings.notif_ios_hint');
+    if (notifStatus.platform === 'insecure-context') return t('settings.notif_insecure_hint');
+    if (notifStatus.platform === 'unsupported') return t('settings.notif_unsupported_hint');
+    if (notifStatus.permission === 'denied') return t('settings.notif_denied_hint');
+    return null;
+  };
+
+  const notifHint = getNotifHint();
 
   return (
-    <div className="p-4 md:p-8 max-w-3xl mx-auto w-full pb-32">
-      <header className="mb-6 flex flex-col justify-center">
-        <h1 className="text-3xl md:text-4xl font-black text-slate-50 tracking-tight leading-tight">{t('settings.title')}</h1>
-        <p className="text-sm text-slate-400 mt-1 font-medium">{t('settings.desc')}</p>
+    <div className="p-4 md:p-8 max-w-7xl mx-auto w-full pb-36">
+      {/* Unified Header matching Movies, Watchlist & Calendar */}
+      <header className="mb-6 md:mb-8">
+        <h1 className="text-3xl md:text-5xl font-black text-slate-50 tracking-tight leading-tight">
+          {t('settings.title')}
+        </h1>
+        <p className="text-sm md:text-base text-slate-400 font-medium mt-1">
+          {t('settings.desc')}
+        </p>
       </header>
 
-      <div className="space-y-4">
-        {/* Settings Group */}
-        <div className="bg-slate-900/60 backdrop-blur-md rounded-3xl border border-slate-800/80 overflow-hidden shadow-xl shadow-black/30">
-          {/* Language Selection */}
-          <button onClick={() => setShowLangModal(true)} className="w-full flex items-center justify-between p-5 bg-transparent hover:bg-slate-800/50 active:bg-slate-800/80 transition-colors border-b border-slate-800/80 group">
-            <div className="flex items-center gap-4">
-              <div className="w-10 h-10 rounded-full bg-emerald-500/10 flex items-center justify-center text-emerald-500 group-hover:bg-emerald-500 group-hover:text-white transition-colors duration-300">
-                <Globe size={20} />
+      {/* Clean Borderless Settings List (Apple iOS / Linear Style) */}
+      <div className="max-w-2xl space-y-6">
+        <div className="bg-white/[0.03] rounded-2xl divide-y divide-white/[0.06] overflow-hidden">
+          {isNewYear2026EventActive() && (
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new Event(NY2026_OPEN_EVENT))}
+              className="w-full flex items-center gap-4 px-4 sm:px-5 py-4 hover:bg-white/[0.04] active:bg-white/[0.06] transition-colors text-left group"
+            >
+              <Sparkles size={19} strokeWidth={1.8} className="text-amber-400 shrink-0" />
+              <div className="flex-1 min-w-0">
+                <p className="text-sm sm:text-[15px] font-semibold text-slate-100">
+                  {language === 'th' ? 'Wrap 2026' : '2026 Wrapped'}
+                </p>
+                <p className="text-xs text-slate-500 mt-0.5 truncate">
+                  {language === 'th' ? 'สรุปคะแนนหนังและสมาชิกประจำปี 2026' : '2026 movie highlights & family stats'}
+                </p>
               </div>
-              <div className="flex flex-col text-left">
-                <span className="font-bold text-slate-200">{t('settings.language')}</span>
-                <span className="text-xs font-medium text-slate-500">{language === 'th' ? 'ภาษาไทย (TH)' : 'English (EN)'}</span>
-              </div>
+              <ChevronRight size={17} className="text-slate-600 group-hover:text-slate-300 transition-colors shrink-0" />
+            </button>
+          )}
+
+          {/* Notifications */}
+          <button
+            type="button"
+            onClick={openNotifModal}
+            className="w-full flex items-center gap-4 px-4 sm:px-5 py-4 hover:bg-white/[0.04] active:bg-white/[0.06] transition-colors text-left group"
+          >
+            <Bell size={19} strokeWidth={1.8} className="text-slate-400 group-hover:text-white transition-colors shrink-0" />
+            <div className="flex-1 min-w-0">
+              <p className="text-sm sm:text-[15px] font-semibold text-slate-100">{t('settings.notifications')}</p>
+              <p className="text-xs text-slate-500 mt-0.5 truncate">{t('settings.notifications_desc')}</p>
             </div>
-            <div className="text-slate-500 group-hover:text-white transition-colors">
-              <ChevronRight size={20} />
-            </div>
+            <span className="text-xs font-medium text-slate-400 shrink-0">
+              {notifPrefs.enabled ? t('settings.notif_on') : t('settings.notif_off')}
+            </span>
+            <ChevronRight size={17} className="text-slate-600 group-hover:text-slate-300 transition-colors shrink-0" />
           </button>
 
-          {/* Family Members Management */}
-          <button onClick={() => setShowFamilyModal(true)} className="w-full flex items-center justify-between p-5 bg-transparent hover:bg-slate-800/50 active:bg-slate-800/80 transition-colors border-b border-slate-800/80 group">
-            <div className="flex items-center gap-4">
-              <div className="w-10 h-10 rounded-full bg-pink-500/10 flex items-center justify-center text-pink-500 group-hover:bg-pink-500 group-hover:text-white transition-colors duration-300">
-                <Users size={20} />
-              </div>
-              <div className="flex flex-col text-left">
-                <span className="font-bold text-slate-200">{t('people.title')}</span>
-                <span className="text-xs font-medium text-slate-500">{t('people.desc')}</span>
-              </div>
+          {/* Language */}
+          <button
+            type="button"
+            onClick={() => setShowLangModal(true)}
+            className="w-full flex items-center gap-4 px-4 sm:px-5 py-4 hover:bg-white/[0.04] active:bg-white/[0.06] transition-colors text-left group"
+          >
+            <Globe size={19} strokeWidth={1.8} className="text-slate-400 group-hover:text-white transition-colors shrink-0" />
+            <div className="flex-1 min-w-0">
+              <p className="text-sm sm:text-[15px] font-semibold text-slate-100">{t('settings.language')}</p>
+              <p className="text-xs text-slate-500 mt-0.5 truncate">{t('settings.language_desc')}</p>
             </div>
-            <div className="text-slate-500 group-hover:text-white transition-colors">
-              <ChevronRight size={20} />
-            </div>
+            <span className="text-xs font-medium text-slate-400 shrink-0">
+              {language === 'th' ? 'ไทย' : 'EN'}
+            </span>
+            <ChevronRight size={17} className="text-slate-600 group-hover:text-slate-300 transition-colors shrink-0" />
           </button>
 
-
-          {/* Data Management */}
-          <button onClick={() => { setStatus({ type: 'success', msg: '' }); setShowDataModal(true); }} className="w-full flex items-center justify-between p-5 bg-transparent hover:bg-slate-800/50 active:bg-slate-800/80 transition-colors border-b border-slate-800/80 group">
-            <div className="flex items-center gap-4">
-              <div className="w-10 h-10 rounded-full bg-blue-500/10 flex items-center justify-center text-blue-500 group-hover:bg-blue-500 group-hover:text-white transition-colors duration-300">
-                <FileJson size={20} />
-              </div>
-              <div className="flex flex-col text-left">
-                <span className="font-bold text-slate-200">{t('settings.data_management')}</span>
-                <span className="text-xs font-medium text-slate-500">{t('settings.data_desc')}</span>
-              </div>
+          {/* Family Members */}
+          <button
+            type="button"
+            onClick={() => setShowFamilyModal(true)}
+            className="w-full flex items-center gap-4 px-4 sm:px-5 py-4 hover:bg-white/[0.04] active:bg-white/[0.06] transition-colors text-left group"
+          >
+            <Users size={19} strokeWidth={1.8} className="text-slate-400 group-hover:text-white transition-colors shrink-0" />
+            <div className="flex-1 min-w-0">
+              <p className="text-sm sm:text-[15px] font-semibold text-slate-100">{t('people.title')}</p>
+              <p className="text-xs text-slate-500 mt-0.5 truncate">{t('people.desc')}</p>
             </div>
-            <div className="text-slate-500 group-hover:text-white transition-colors">
-              <ChevronRight size={20} />
-            </div>
+            <span className="text-xs font-medium text-slate-400 shrink-0">{peopleCount}</span>
+            <ChevronRight size={17} className="text-slate-600 group-hover:text-slate-300 transition-colors shrink-0" />
           </button>
 
-          {/* Delete All Chat */}
-          <button onClick={() => setShowDeleteChatModal(true)} className="w-full flex items-center justify-between p-5 bg-transparent hover:bg-red-500/10 active:bg-red-500/20 transition-colors group">
-            <div className="flex items-center gap-4">
-              <div className="w-10 h-10 rounded-full bg-red-500/10 flex items-center justify-center text-red-500 group-hover:bg-red-500 group-hover:text-white transition-colors duration-300">
-                <MessageSquareX size={20} />
-              </div>
-              <div className="flex flex-col text-left">
-                <span className="font-bold text-red-400">{language === 'th' ? 'ลบข้อความแชทถาวร' : 'Clear All Chat Messages'}</span>
-                <span className="text-xs font-medium text-slate-500">{language === 'th' ? 'ลบข้อความทั้งหมดในห้องแชท ไม่สามารถกู้คืนได้' : 'Permanently delete all chat messages. Cannot be undone.'}</span>
-              </div>
+          {/* Activity Log */}
+          <button
+            type="button"
+            onClick={openActivityModal}
+            className="w-full flex items-center gap-4 px-4 sm:px-5 py-4 hover:bg-white/[0.04] active:bg-white/[0.06] transition-colors text-left group"
+          >
+            <History size={19} strokeWidth={1.8} className="text-slate-400 group-hover:text-white transition-colors shrink-0" />
+            <div className="flex-1 min-w-0">
+              <p className="text-sm sm:text-[15px] font-semibold text-slate-100">{t('settings.activity_log')}</p>
+              <p className="text-xs text-slate-500 mt-0.5 truncate">{t('settings.activity_log_desc')}</p>
             </div>
-            <div className="text-red-500/50 group-hover:text-red-400 transition-colors">
-              <ChevronRight size={20} />
-            </div>
+            <ChevronRight size={17} className="text-slate-600 group-hover:text-slate-300 transition-colors shrink-0" />
           </button>
         </div>
 
-        <div className="text-center pt-4 opacity-50">
-          <p className="text-xs font-bold text-slate-400 tracking-widest">SAKORING V2.0.0</p>
-        </div>
+        <p className="text-[11px] font-medium text-slate-600 tracking-widest px-1 text-center">
+          SAKORING V3.0.0
+        </p>
       </div>
 
-
-      {/* Data Management Modal */}
+      {/* Notifications Modal */}
       <Modal
-        isOpen={showDataModal}
-        onClose={() => setShowDataModal(false)}
-        maxWidth="lg"
-        disableClose={loadingData}
-        title={t('settings.data_management')}
-        icon={<FileJson size={16} />}
+        isOpen={showNotifModal}
+        onClose={() => setShowNotifModal(false)}
+        maxWidth="md"
+        title={t('settings.notifications')}
       >
-        <div className="p-6 space-y-6">
-          <p className="text-slate-400 text-sm font-medium">{t('settings.data_desc')}</p>
-          {status.msg && (
-            <div className={`p-4 rounded-xl flex items-center gap-3 border ${status.type === 'success' ? 'bg-green-500/10 text-green-400 border-green-500/20' : 'bg-red-500/10 text-red-500 border-red-500/20'}`}>
-              {status.type === 'error' ? <AlertCircle size={20} className="shrink-0" /> : <CheckCircle2 size={20} className="shrink-0" />}
-              <p className="font-medium text-sm">{status.msg}</p>
+        <div className="px-5 pb-5 pt-2 space-y-4">
+          <div className="divide-y divide-white/[0.06]">
+            {/* Master Switch */}
+            <div className="flex items-center justify-between gap-4 py-3.5">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-white">{t('settings.notif_master')}</p>
+                <p className="text-xs text-slate-400 mt-0.5">{t('settings.notif_master_desc')}</p>
+              </div>
+              <ToggleSwitch
+                checked={notifPrefs.enabled}
+                disabled={updatingNotif}
+                onChange={handleToggleMasterNotif}
+                ariaLabel={t('settings.notif_master')}
+              />
             </div>
-          )}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="bg-slate-800/40 rounded-2xl p-5 flex flex-col items-center text-center border border-slate-700/50 hover:bg-slate-800/60 transition-colors group">
-              <div className="w-12 h-12 bg-slate-800 rounded-xl flex items-center justify-center text-slate-400 mb-4 group-hover:text-white transition-colors"><Download size={24} /></div>
-              <h3 className="font-bold text-slate-200 mb-2">{t('settings.export')}</h3>
-              <p className="text-xs text-slate-500 mb-6 flex-1">{t('settings.export_desc')}</p>
-              <button type="button" onClick={handleExport} disabled={loadingData} className="w-full px-4 py-3 bg-slate-700 hover:bg-slate-600 text-white rounded-xl font-bold transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2 text-sm">
-                {loadingData ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
-                {t('settings.export')}
-              </button>
-            </div>
-            <div className="bg-slate-800/40 rounded-2xl p-5 flex flex-col items-center text-center border border-slate-700/50 hover:border-red-500/30 transition-colors group">
-              <div className="w-12 h-12 bg-red-500/10 rounded-xl flex items-center justify-center text-red-500 mb-4 group-hover:bg-red-500/20 transition-colors"><Upload size={24} /></div>
-              <h3 className="font-bold text-slate-200 mb-2">{t('settings.import')}</h3>
-              <p className="text-xs text-slate-500 mb-6 flex-1">{t('settings.import_desc')}</p>
-              <label className={`w-full px-4 py-3 bg-gradient-to-br from-red-500 to-red-700 hover:from-red-400 hover:to-red-600 text-white rounded-xl font-bold transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer text-sm ${loadingData ? 'opacity-50 pointer-events-none' : ''}`}>
-                {loadingData ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
-                {loadingData ? t('settings.processing') : t('settings.select_file')}
-                <input type="file" accept=".json" onChange={handleImport} className="hidden" />
-              </label>
-            </div>
+
+            {/* Sub-Switch */}
+            {notifPrefs.enabled && (
+              <div className="flex items-center justify-between gap-4 py-3.5 pl-4">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-slate-100">{t('settings.notif_watchlist_1d')}</p>
+                  <p className="text-xs text-slate-400 mt-0.5">{t('settings.notif_watchlist_1d_desc')}</p>
+                </div>
+                <ToggleSwitch
+                  checked={notifPrefs.watchlistOneDay}
+                  onChange={handleToggleWatchlist1d}
+                  ariaLabel={t('settings.notif_watchlist_1d')}
+                />
+              </div>
+            )}
           </div>
+
+          {notifHint && (
+            <p className="text-xs text-amber-300/90 bg-amber-500/10 rounded-xl px-3.5 py-2.5 leading-relaxed">
+              {notifHint}
+            </p>
+          )}
+
+          {notifPrefs.enabled && notifStatus.permission === 'granted' && (
+            <button
+              type="button"
+              onClick={handleSendTest}
+              disabled={sendingTest}
+              className="w-full py-2.5 rounded-full bg-white/[0.08] hover:bg-white/[0.14] text-slate-100 text-xs font-semibold transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+            >
+              {sendingTest && <Loader2 size={13} className="animate-spin" />}
+              {t('settings.notif_test')}
+            </button>
+          )}
         </div>
       </Modal>
 
@@ -202,50 +317,94 @@ export const Settings: React.FC = () => {
       <Modal
         isOpen={showLangModal}
         onClose={() => setShowLangModal(false)}
-        maxWidth="md"
+        maxWidth="sm"
         title={t('settings.language')}
-        icon={<Globe size={16} />}
       >
-        <div className="p-6 space-y-3">
-          <button type="button" onClick={() => { setLanguage('th'); setShowLangModal(false); }} className={`w-full flex items-center justify-between px-5 py-4 rounded-xl border font-bold transition-all ${language === 'th' ? 'bg-red-500/10 border-red-500 text-red-500' : 'bg-slate-800/50 border-slate-700 text-slate-300 hover:bg-slate-700 hover:text-white'}`}>
-            <span>ภาษาไทย (TH)</span>
-            {language === 'th' && <CheckCircle2 size={20} />}
+        <div className="px-5 pb-5 pt-2 divide-y divide-white/[0.06]">
+          <button
+            type="button"
+            onClick={() => {
+              setLanguage('th');
+              setShowLangModal(false);
+            }}
+            className="w-full flex items-center justify-between py-3.5 text-left text-sm font-semibold transition-colors"
+          >
+            <span className={language === 'th' ? 'text-white' : 'text-slate-400 hover:text-slate-200'}>
+              ภาษาไทย (TH)
+            </span>
+            {language === 'th' && <Check size={16} className="text-red-500" />}
           </button>
-          <button type="button" onClick={() => { setLanguage('en'); setShowLangModal(false); }} className={`w-full flex items-center justify-between px-5 py-4 rounded-xl border font-bold transition-all ${language === 'en' ? 'bg-red-500/10 border-red-500 text-red-500' : 'bg-slate-800/50 border-slate-700 text-slate-300 hover:bg-slate-700 hover:text-white'}`}>
-            <span>English (EN)</span>
-            {language === 'en' && <CheckCircle2 size={20} />}
+          <button
+            type="button"
+            onClick={() => {
+              setLanguage('en');
+              setShowLangModal(false);
+            }}
+            className="w-full flex items-center justify-between py-3.5 text-left text-sm font-semibold transition-colors"
+          >
+            <span className={language === 'en' ? 'text-white' : 'text-slate-400 hover:text-slate-200'}>
+              English (EN)
+            </span>
+            {language === 'en' && <Check size={16} className="text-red-500" />}
           </button>
         </div>
       </Modal>
 
-      {/* Delete Chat Confirmation Modal */}
+      {/* Activity Log Modal (Clean hairline timeline — zero boxed cards) */}
       <Modal
-        isOpen={showDeleteChatModal}
-        onClose={() => setShowDeleteChatModal(false)}
-        maxWidth="sm"
-        disableClose={deletingChat}
-        ariaLabel={language === 'th' ? 'ลบแชทถาวร?' : 'Clear All Chats?'}
-        className="border-red-900/40"
+        isOpen={showActivityModal}
+        onClose={() => setShowActivityModal(false)}
+        maxWidth="xl"
+        title={t('settings.activity_log')}
+        subtitle={t('settings.activity_log_desc')}
       >
-        <div className="p-6 flex flex-col items-center text-center">
-          <div className="w-16 h-16 rounded-full bg-red-500/10 flex items-center justify-center text-red-500 mb-5 border border-red-500/20">
-            <AlertTriangle size={30} />
-          </div>
-          <h2 className="text-xl font-black text-white mb-2">
-            {language === 'th' ? 'ลบแชทถาวร?' : 'Clear All Chats?'}
-          </h2>
-          <p className="text-slate-400 text-sm font-medium leading-relaxed mb-8">
-            {language === 'th' ? 'ข้อความแชททั้งหมดจะถูกลบอย่างถาวร และไม่สามารถกู้คืนได้ คุณยืนยันที่จะลบหรือไม่?' : 'All chat messages will be permanently deleted and cannot be recovered. Are you sure?'}
-          </p>
-          <div className="flex gap-3 w-full">
-            <button type="button" onClick={() => setShowDeleteChatModal(false)} disabled={deletingChat} className="flex-1 py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl transition-all active:scale-95 disabled:opacity-50">
-              {language === 'th' ? 'ยกเลิก' : 'Cancel'}
-            </button>
-            <button type="button" onClick={handleDeleteChat} disabled={deletingChat} className="flex-1 py-3 bg-gradient-to-br from-red-600 to-red-800 hover:from-red-500 hover:to-red-700 text-white font-bold rounded-xl transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2">
-              {deletingChat && <Loader2 size={16} className="animate-spin" />}
-              {language === 'th' ? 'ลบทั้งหมด' : 'Delete All'}
-            </button>
-          </div>
+        <div className="px-5 pb-5 pt-2 overflow-y-auto flex-1 max-h-[65vh]">
+          {loadingLogs ? (
+            <div className="py-12 flex justify-center">
+              <Loader2 className="animate-spin text-slate-500" size={24} />
+            </div>
+          ) : missingLogTable ? (
+            <p className="py-4 px-3.5 rounded-xl bg-amber-500/10 text-amber-300 text-xs leading-relaxed">
+              {t('calendar.migration_notice')}
+            </p>
+          ) : activityLogs.length === 0 ? (
+            <p className="py-12 text-center text-slate-500 text-sm">
+              {t('settings.activity_empty')}
+            </p>
+          ) : (
+            <div className="divide-y divide-white/[0.06]">
+              {activityLogs.map((log) => {
+                const meta = ACTION_META[log.action] || {
+                  labelTh: log.action,
+                  labelEn: log.action,
+                  iconColor: 'text-slate-400',
+                  icon: History,
+                };
+                const Icon = meta.icon;
+                const eventDate = log.event_date || isoToLocalDateString(log.created_at);
+                return (
+                  <div key={log.id} className="flex items-start gap-3.5 py-3.5">
+                    <Icon size={16} strokeWidth={1.9} className={`mt-0.5 shrink-0 ${meta.iconColor}`} />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-slate-100 leading-snug">
+                        {language === 'th' ? meta.labelTh : meta.labelEn}
+                        {log.movie_title ? (
+                          <span className="text-white font-semibold"> — {log.movie_title}</span>
+                        ) : null}
+                      </p>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {formatDisplayDate(eventDate, language, { short: true })} ·{' '}
+                        {new Date(log.created_at).toLocaleTimeString(language === 'th' ? 'th-TH' : 'en-US', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </Modal>
 

@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { Users, Trash2, Loader2, Plus, Save, Pencil, AlertTriangle, X } from 'lucide-react';
+import { Trash2, Loader2, Plus, Pencil, Check } from 'lucide-react';
 import { dbService } from '../../services/dbService';
 import type { Person } from '../../types';
-import { motion } from 'framer-motion';
-import { springUp } from '../../utils/animations';
 import { useLanguage } from '../../contexts/LanguageContext';
+import { useApp } from '../../contexts/AppContext';
+import { MEMBER_COLOR_PALETTE, getNextMemberColor, getPersonColor } from '../../utils/colors';
 import { Modal } from './Modal';
 
 interface Props {
@@ -13,21 +13,22 @@ interface Props {
 }
 
 export const FamilyMembersModal: React.FC<Props> = ({ isOpen, onClose }) => {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const { refreshPeople, refreshData } = useApp();
   const [people, setPeople] = useState<Person[]>([]);
-  const [formData, setFormData] = useState({ name: '' });
+  const [formData, setFormData] = useState({ name: '', color: MEMBER_COLOR_PALETTE[0].hex });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
   const [error, setError] = useState('');
-  
+
   const [editingId, setEditingId] = useState<number | null>(null);
   const [showForm, setShowForm] = useState(false);
-  
+
   const [personToDelete, setPersonToDelete] = useState<Person | null>(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
 
   const resetForm = useCallback(() => {
-    setFormData({ name: '' });
+    setFormData({ name: '', color: MEMBER_COLOR_PALETTE[0].hex });
     setEditingId(null);
     setShowForm(false);
     setError('');
@@ -39,7 +40,7 @@ export const FamilyMembersModal: React.FC<Props> = ({ isOpen, onClose }) => {
       const data = await dbService.getPeople();
       setPeople(data || []);
     } catch {
-      setError("Failed to load family members.");
+      setError('Failed to load family members.');
     } finally {
       setInitialLoading(false);
     }
@@ -53,30 +54,42 @@ export const FamilyMembersModal: React.FC<Props> = ({ isOpen, onClose }) => {
     }
   }, [isOpen, loadPeople, resetForm]);
 
+  const openAddForm = () => {
+    const usedColors = people.map((p, idx) => getPersonColor(p, idx));
+    const nextColor = getNextMemberColor(usedColors);
+    setEditingId(null);
+    setFormData({ name: '', color: nextColor });
+    setShowForm(true);
+    setError('');
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!formData.name.trim()) return;
     setIsSubmitting(true);
     setError('');
-    
+
     try {
       if (editingId) {
-        await dbService.updatePerson(editingId, formData.name);
+        await dbService.updatePerson(editingId, formData.name.trim(), formData.color);
       } else {
-        await dbService.addPerson(formData.name);
+        await dbService.addPerson(formData.name.trim(), formData.color);
       }
       await loadPeople();
+      await refreshPeople();
+      await refreshData();
       resetForm();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Failed to save person.";
+      const msg = err instanceof Error ? err.message : 'Failed to save person.';
       setError(msg);
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handleEdit = (person: Person) => {
+  const handleEdit = (person: Person, index: number) => {
     setEditingId(person.id);
-    setFormData({ name: person.name });
+    setFormData({ name: person.name, color: getPersonColor(person, index) });
     setShowForm(true);
   };
 
@@ -90,11 +103,13 @@ export const FamilyMembersModal: React.FC<Props> = ({ isOpen, onClose }) => {
     setIsSubmitting(true);
     try {
       await dbService.deletePerson(personToDelete.id);
-      setPeople(people.filter(p => p.id !== personToDelete.id));
+      setPeople(people.filter((p) => p.id !== personToDelete.id));
+      await refreshPeople();
+      await refreshData();
       setShowDeleteModal(false);
       setPersonToDelete(null);
     } catch {
-      setError("Failed to delete person.");
+      setError('Failed to delete person.');
     } finally {
       setIsSubmitting(false);
     }
@@ -105,139 +120,139 @@ export const FamilyMembersModal: React.FC<Props> = ({ isOpen, onClose }) => {
       <Modal
         isOpen={isOpen}
         onClose={onClose}
-        maxWidth="4xl"
-        ariaLabel={t('people.title')}
+        maxWidth="lg"
+        title={t('people.title')}
+        subtitle={t('people.desc')}
       >
-        <div className="p-5 border-b border-slate-800 flex justify-between items-center bg-slate-900/50 rounded-t-3xl shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-full bg-pink-500/20 flex items-center justify-center text-pink-500">
-              <Users size={16} />
-            </div>
-            <h2 className="text-lg font-bold text-white">{t('people.title')}</h2>
-          </div>
-          <button 
-            type="button"
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-slate-800 text-slate-400 flex items-center justify-center hover:bg-slate-700 hover:text-white transition-all duration-200 ease-out active:scale-90"
-          >
-            <X size={18} />
-          </button>
-        </div>
-        
-        <div className="p-6 overflow-y-auto flex-1">
-          {!showForm && (
-            <div className="flex justify-between items-center mb-6">
-              <p className="text-slate-400 font-medium">{t('people.desc')}</p>
-              <button
-                type="button"
-                onClick={() => setShowForm(true)}
-                className="flex items-center gap-2 bg-gradient-to-br from-red-500 to-red-700 hover:from-red-400 hover:to-red-600 text-white px-5 py-2.5 rounded-xl font-bold transition-all active:scale-95 shadow-lg text-sm"
-              >
-                <Plus size={18} /> {t('people.add_member')}
-              </button>
-            </div>
-          )}
-
+        <div className="px-5 pb-5 pt-3 overflow-y-auto flex-1 max-h-[68vh] space-y-4">
           {error && (
-            <div className="mb-6 p-4 bg-red-500/10 border border-red-500/20 rounded-xl text-red-400 text-sm font-medium">
+            <p className="px-3.5 py-2.5 bg-red-500/10 rounded-xl text-red-400 text-xs font-medium">
               {error}
-            </div>
+            </p>
           )}
 
-          {/* Form */}
-          {showForm && (
-            <motion.form 
-              variants={springUp}
-              initial="hidden"
-              animate="visible"
-              onSubmit={handleSubmit} 
-              className="mb-8 p-5 bg-slate-800/40 rounded-2xl border border-slate-700/50"
-            >
-              <h3 className="text-md font-bold text-white mb-4">
+          {/* Add/Edit Inline Form */}
+          {showForm ? (
+            <form onSubmit={handleSubmit} className="p-4 bg-white/[0.04] rounded-2xl space-y-4">
+              <p className="text-xs font-semibold text-slate-400">
                 {editingId ? t('people.edit_member') : t('people.add_new_member')}
-              </h3>
-              
-              <div className="flex flex-col sm:flex-row gap-3">
-                <input
-                  type="text"
-                  required
-                  placeholder={t('people.name_placeholder')}
-                  value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-red-500 text-sm font-medium"
-                />
-                
-                <div className="flex gap-2">
-                  <button
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="flex-1 sm:flex-none flex items-center justify-center gap-2 bg-gradient-to-br from-red-500 to-red-700 hover:from-red-400 hover:to-red-600 text-white px-5 py-2.5 rounded-xl font-bold transition-all active:scale-95 shadow-lg disabled:opacity-50 text-sm"
-                  >
-                    {isSubmitting ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-                    {t('common.save')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={resetForm}
-                    disabled={isSubmitting}
-                    className="bg-slate-700 hover:bg-slate-600 text-white px-4 py-2.5 rounded-xl font-bold transition-all active:scale-95 text-sm"
-                  >
-                    {t('common.cancel')}
-                  </button>
+              </p>
+
+              <input
+                type="text"
+                required
+                autoFocus
+                placeholder={t('people.name_placeholder')}
+                value={formData.name}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                className="w-full bg-white/[0.06] rounded-xl px-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-white/25 text-sm font-medium"
+              />
+
+              <div>
+                <p className="text-xs text-slate-400 mb-2.5">{t('people.color_label')}</p>
+                <div className="flex flex-wrap gap-2.5">
+                  {MEMBER_COLOR_PALETTE.map((swatch) => {
+                    const isSelected = formData.color.toLowerCase() === swatch.hex.toLowerCase();
+                    return (
+                      <button
+                        key={swatch.hex}
+                        type="button"
+                        onClick={() => setFormData({ ...formData, color: swatch.hex })}
+                        title={language === 'th' ? swatch.labelTh : swatch.labelEn}
+                        className={`w-7 h-7 rounded-full flex items-center justify-center transition-transform active:scale-90 ${
+                          isSelected ? 'ring-2 ring-white ring-offset-2 ring-offset-slate-900 scale-110' : 'opacity-80 hover:opacity-100'
+                        }`}
+                        style={{ backgroundColor: swatch.hex }}
+                      >
+                        {isSelected && <Check size={13} className="text-white" strokeWidth={3} />}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
-            </motion.form>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={resetForm}
+                  disabled={isSubmitting}
+                  className="px-4 py-2 bg-white/[0.08] hover:bg-white/[0.14] text-slate-200 rounded-full font-semibold text-xs transition-colors"
+                >
+                  {t('common.cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="flex items-center gap-1.5 bg-red-600 hover:bg-red-500 text-white px-5 py-2 rounded-full font-semibold text-xs transition-colors disabled:opacity-50"
+                >
+                  {isSubmitting && <Loader2 size={13} className="animate-spin" />}
+                  {t('common.save')}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={openAddForm}
+              className="w-full py-2.5 px-4 rounded-full bg-red-600 hover:bg-red-500 text-white font-semibold text-sm flex items-center justify-center gap-1.5 transition-colors active:scale-[0.98]"
+            >
+              <Plus size={16} strokeWidth={2.5} />
+              {t('people.add_member')}
+            </button>
           )}
 
-          {/* List */}
+          {/* Clean Hairline Member List */}
           {initialLoading ? (
-            <div className="flex justify-center p-8">
-              <Loader2 className="animate-spin text-red-500" size={32} />
+            <div className="flex justify-center py-10">
+              <Loader2 className="animate-spin text-slate-500" size={24} />
             </div>
           ) : people.length === 0 ? (
-            <div className="text-center py-12 text-slate-500 font-medium">
+            <p className="text-center py-10 text-slate-500 text-sm">
               {t('people.no_members')}
-            </div>
+            </p>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {people.map((person) => (
-                <div 
-                  key={person.id}
-                  className="flex items-center justify-between p-4 bg-slate-800/40 rounded-xl border border-slate-700/40 hover:border-slate-600/60 transition-colors"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-full bg-slate-700 flex items-center justify-center font-bold text-white text-sm">
-                      {person.name.charAt(0).toUpperCase()}
+            <div className="divide-y divide-white/[0.06]">
+              {people.map((person, index) => {
+                const color = getPersonColor(person, index);
+                return (
+                  <div
+                    key={person.id}
+                    className="flex items-center gap-3.5 py-3"
+                  >
+                    <span
+                      className="w-3 h-3 rounded-full shrink-0"
+                      style={{ backgroundColor: color }}
+                    />
+                    <span className="flex-1 font-medium text-white text-sm truncate">
+                      {person.name}
+                    </span>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleEdit(person, index)}
+                        className="p-2 text-slate-500 hover:text-white rounded-full hover:bg-white/[0.06] transition-colors"
+                        title={t('people.edit')}
+                      >
+                        <Pencil size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteClick(person)}
+                        className="p-2 text-slate-500 hover:text-red-400 rounded-full hover:bg-white/[0.06] transition-colors"
+                        title={t('people.delete')}
+                      >
+                        <Trash2 size={15} />
+                      </button>
                     </div>
-                    <span className="font-bold text-white text-sm">{person.name}</span>
                   </div>
-                  
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => handleEdit(person)}
-                      className="p-2 text-slate-400 hover:text-white hover:bg-slate-700 rounded-lg transition-colors"
-                      title="Edit"
-                    >
-                      <Pencil size={16} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteClick(person)}
-                      className="p-2 text-slate-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition-colors"
-                      title="Delete"
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
       </Modal>
-      
-      {/* Delete Confirmation inside a stacked Modal */}
+
+      {/* Minimal Delete Confirmation Modal */}
       <Modal
         isOpen={showDeleteModal && !!personToDelete}
         onClose={() => setShowDeleteModal(false)}
@@ -245,31 +260,28 @@ export const FamilyMembersModal: React.FC<Props> = ({ isOpen, onClose }) => {
         disableClose={isSubmitting}
         ariaLabel={t('movie_detail.confirm_delete')}
       >
-        <div className="p-6">
-          <div className="w-14 h-14 bg-red-500/10 text-red-500 rounded-full flex items-center justify-center mx-auto mb-4">
-            <AlertTriangle size={28} />
-          </div>
-          <h3 className="text-xl font-black text-white text-center mb-2">{t('movie_detail.confirm_delete')}</h3>
-          <p className="text-slate-400 text-center mb-6 font-medium text-sm">
+        <div className="p-6 text-center">
+          <h3 className="text-lg font-bold text-white mb-2">{t('movie_detail.confirm_delete')}</h3>
+          <p className="text-slate-400 mb-6 text-sm leading-relaxed">
             {t('people.confirm_delete')}
           </p>
-          
-          <div className="flex gap-3">
-            <button 
+
+          <div className="flex gap-2.5">
+            <button
               type="button"
               onClick={() => setShowDeleteModal(false)}
               disabled={isSubmitting}
-              className="flex-1 py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-bold rounded-xl transition-colors text-sm"
+              className="flex-1 py-2.5 bg-white/[0.08] hover:bg-white/[0.14] text-white font-semibold rounded-full transition-colors text-sm"
             >
               {t('common.cancel')}
             </button>
-            <button 
+            <button
               type="button"
               onClick={confirmDelete}
               disabled={isSubmitting}
-              className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl transition-colors disabled:opacity-50 text-sm"
+              className="flex-1 flex items-center justify-center gap-1.5 py-2.5 bg-red-600 hover:bg-red-500 text-white font-semibold rounded-full transition-colors disabled:opacity-50 text-sm"
             >
-              {isSubmitting ? <Loader2 size={16} className="animate-spin" /> : null}
+              {isSubmitting && <Loader2 size={14} className="animate-spin" />}
               {t('movie_detail.confirm')}
             </button>
           </div>

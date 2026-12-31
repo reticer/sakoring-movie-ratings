@@ -1,25 +1,34 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Search, Loader2, FilterX, CheckSquare, Square, Trash2, X, AlertTriangle } from 'lucide-react';
-import { dbService } from '../services/dbService';
-
+import { Search, Loader2, FilterX, Plus, SlidersHorizontal, Check } from 'lucide-react';
 import { MovieCard } from '../components/ui/MovieCard';
-import { motion, AnimatePresence } from 'framer-motion';
 import { Modal } from '../components/ui/Modal';
-
+import { AddMovieModal } from '../components/ui/AddMovieModal';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useApp } from '../contexts/AppContext';
 
 export const Movies: React.FC = () => {
   const { t, language } = useLanguage();
-  const { movies, loading, refreshData } = useApp();
+  const { movies, loading, refreshData, pendingAddMovieOpen, clearPendingAddMovieOpen } = useApp();
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('date_desc');
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [showFilterModal, setShowFilterModal] = useState(false);
 
-  // Selection mode
-  const [selectMode, setSelectMode] = useState(false);
-  const [selected, setSelected] = useState<Set<number>>(new Set());
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
+  const sortOptions = [
+    { value: 'date_desc', label: t('movies.sort_date_desc') },
+    { value: 'date_asc', label: t('movies.sort_date_asc') },
+    { value: 'score_desc', label: t('movies.sort_score_desc') },
+    { value: 'score_asc', label: t('movies.sort_score_asc') },
+    { value: 'year_desc', label: t('movies.sort_year_desc') },
+    { value: 'year_asc', label: t('movies.sort_year_asc') },
+  ];
+
+  useEffect(() => {
+    if (pendingAddMovieOpen) {
+      setShowAddModal(true);
+      clearPendingAddMovieOpen();
+    }
+  }, [pendingAddMovieOpen, clearPendingAddMovieOpen]);
 
   // Infinite scroll
   const [visibleCount, setVisibleCount] = useState(20);
@@ -28,13 +37,16 @@ export const Movies: React.FC = () => {
   const lastElementRef = (node: HTMLDivElement | null) => {
     if (loading) return;
     if (observer.current) observer.current.disconnect();
-    
-    observer.current = new IntersectionObserver(entries => {
-      if (entries[0].isIntersecting) {
-        setVisibleCount(prev => prev + 20);
-      }
-    }, { rootMargin: '100px' }); // Load slightly before reaching the very bottom
-    
+
+    observer.current = new IntersectionObserver(
+      (entries) => {
+        if (entries[0].isIntersecting) {
+          setVisibleCount((prev) => prev + 20);
+        }
+      },
+      { rootMargin: '100px' }
+    );
+
     if (node) observer.current.observe(node);
   };
 
@@ -42,13 +54,15 @@ export const Movies: React.FC = () => {
     setVisibleCount(20);
   }, [searchQuery, sortBy]);
 
-
-
   const filteredMovies = useMemo(() => {
     let result = [...movies];
     if (searchQuery) {
       const lower = searchQuery.toLowerCase();
-      result = result.filter(m => m.title.toLowerCase().includes(lower) || (m.original_title && m.original_title.toLowerCase().includes(lower)));
+      result = result.filter(
+        (m) =>
+          m.title.toLowerCase().includes(lower) ||
+          (m.original_title && m.original_title.toLowerCase().includes(lower))
+      );
     }
     result.sort((a, b) => {
       if (sortBy === 'date_desc') return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
@@ -62,123 +76,53 @@ export const Movies: React.FC = () => {
     return result;
   }, [movies, searchQuery, sortBy]);
 
-  const toggleSelect = (id: number) => {
-    setSelected(prev => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-      return next;
-    });
-  };
-
-  const exitSelectMode = () => {
-    setSelectMode(false);
-    setSelected(new Set());
-  };
-
-  const handleDeleteSelected = async () => {
-    setIsDeleting(true);
-    try {
-      await Promise.all([...selected].map(id => dbService.deleteMovie(id)));
-      setShowDeleteConfirm(false);
-      exitSelectMode();
-      await refreshData();
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setIsDeleting(false);
-    }
-  };
-
-  const allSelected = filteredMovies.length > 0 && filteredMovies.every(m => selected.has(m.id));
-
-  const toggleSelectAll = () => {
-    if (allSelected) {
-      setSelected(new Set());
-    } else {
-      setSelected(new Set(filteredMovies.map(m => m.id)));
-    }
-  };
-
   return (
-    <div className="p-4 md:p-8 max-w-7xl mx-auto w-full pb-40">
-
-      <header className="mb-6 md:mb-10 flex flex-col md:flex-row md:items-end justify-between gap-4">
-        <div>
-          <h1 className="text-3xl md:text-5xl font-black text-slate-50 tracking-tight leading-tight mb-2 drop-shadow-md">{t('movies.title')}</h1>
-          <p className="text-sm md:text-base text-slate-400 font-medium">{t('dashboard.total_movies')}: {movies.length}</p>
+    <div className="p-4 md:p-8 max-w-7xl mx-auto w-full pb-36">
+      <header className="mb-6 md:mb-8">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h1 className="text-3xl md:text-5xl font-black text-slate-50 tracking-tight leading-tight">
+              {t('movies.title')}
+            </h1>
+            <p className="text-sm md:text-base text-slate-400 font-medium mt-1">
+              {t('dashboard.total_movies')}: {movies.length}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowAddModal(true)}
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 md:px-5 md:py-3 bg-red-600 hover:bg-red-500 text-white font-bold text-sm rounded-full transition-colors active:scale-95 shrink-0"
+          >
+            <Plus size={16} strokeWidth={2.5} />
+            {t('movies.add_btn')}
+          </button>
         </div>
 
-        <div className="flex gap-2 w-full md:w-auto mt-2 md:mt-0 items-center">
+        <div className="mt-4 md:mt-5 flex gap-2 w-full md:w-auto items-center">
           {/* Search */}
-          {!selectMode && (
-            <div className="relative group flex-1 sm:w-64 sm:flex-none">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-red-500 transition-colors" size={18} />
-              <input
-                type="text"
-                placeholder={t('movies.search_placeholder')}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-slate-900/80 border border-slate-700/80 rounded-xl md:rounded-2xl pl-10 pr-4 py-2.5 md:py-3 text-sm md:text-base text-white focus:outline-none focus:border-red-600 focus:ring-1 focus:ring-red-600 transition-all shadow-inner font-medium placeholder:text-slate-500"
-              />
-            </div>
-          )}
+          <div className="relative group flex-1 sm:w-64 sm:flex-none">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-red-500 transition-colors" size={18} />
+            <input
+              type="text"
+              placeholder={t('movies.search_placeholder')}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full bg-slate-900/80 border border-slate-700/80 rounded-xl md:rounded-2xl pl-10 pr-4 py-2.5 md:py-3 text-sm md:text-base text-white focus:outline-none focus:border-red-600 focus:ring-1 focus:ring-red-600 transition-all shadow-inner font-medium placeholder:text-slate-500"
+            />
+          </div>
 
-          {/* Sort */}
-          {!selectMode && (
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as any)}
-              className="bg-slate-900/80 border border-slate-700/80 rounded-xl md:rounded-2xl px-3 py-2.5 md:py-3 text-sm md:text-base text-white focus:outline-none focus:border-red-600 focus:ring-1 focus:ring-red-600 appearance-none font-bold shadow-inner cursor-pointer transition-all"
-            >
-              <option value="date_desc">{t('movies.sort_date_desc')}</option>
-              <option value="date_asc">{t('movies.sort_date_asc')}</option>
-              <option value="score_desc">{t('movies.sort_score_desc')}</option>
-              <option value="score_asc">{t('movies.sort_score_asc')}</option>
-              <option value="year_desc">{t('movies.sort_year_desc')}</option>
-              <option value="year_asc">{t('movies.sort_year_asc')}</option>
-            </select>
-          )}
-
-          {/* Select mode label */}
-          {selectMode && (
-            <div className="flex-1 flex items-center gap-2">
-              <button
-                onClick={toggleSelectAll}
-                className="flex items-center gap-2 text-sm font-bold text-slate-300 hover:text-white transition-colors px-3 py-2.5 rounded-xl hover:bg-slate-800 active:scale-95"
-              >
-                {allSelected
-                  ? <CheckSquare size={18} className="text-red-400" />
-                  : <Square size={18} />
-                }
-                {allSelected
-                  ? (language === 'th' ? 'ยกเลิกทั้งหมด' : 'Deselect All')
-                  : (language === 'th' ? 'เลือกทั้งหมด' : 'Select All')}
-              </button>
-              {selected.size > 0 && (
-                <span className="text-xs font-black text-red-400 bg-red-500/10 border border-red-500/20 px-2.5 py-1 rounded-full">
-                  {selected.size} {language === 'th' ? 'เรื่อง' : 'selected'}
-                </span>
-              )}
-            </div>
-          )}
-
-          {/* Select / Cancel button */}
+          {/* Filter icon button */}
           <button
-            onClick={() => selectMode ? exitSelectMode() : setSelectMode(true)}
-            className={`flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl font-bold text-sm transition-all active:scale-95 shrink-0 ${
-              selectMode
-                ? 'bg-slate-700 hover:bg-slate-600 text-white'
-                : 'bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80'
-            }`}
+            type="button"
+            onClick={() => setShowFilterModal(true)}
+            aria-label={language === 'th' ? 'ตัวกรองและเรียงลำดับ' : 'Filter & Sort'}
+            title={language === 'th' ? 'ตัวกรองและเรียงลำดับ' : 'Filter & Sort'}
+            className="relative w-11 h-11 md:w-12 md:h-12 flex items-center justify-center rounded-xl md:rounded-2xl bg-slate-900/80 hover:bg-slate-800 border border-slate-700/80 text-slate-300 hover:text-white transition-all active:scale-95 shrink-0"
           >
-            {selectMode ? <X size={17} /> : <CheckSquare size={17} />}
-            {selectMode
-              ? (language === 'th' ? 'ยกเลิก' : 'Cancel')
-              : (language === 'th' ? 'เลือก' : 'Select')}
+            <SlidersHorizontal size={18} />
+            {sortBy !== 'date_desc' && (
+              <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-red-500" />
+            )}
           </button>
         </div>
       </header>
@@ -190,46 +134,24 @@ export const Movies: React.FC = () => {
         </div>
       ) : filteredMovies.length === 0 ? (
         <div className="flex justify-center mt-20">
-          <div className="bg-slate-900/50 backdrop-blur-md rounded-3xl p-8 border border-slate-800 text-center max-w-md">
-            <FilterX className="w-16 h-16 text-slate-600 mx-auto mb-4" />
-            <h3 className="text-xl font-bold text-white mb-2">{t('movies.no_results')}</h3>
+          <div className="bg-white/[0.03] rounded-3xl p-8 text-center max-w-md">
+            <FilterX className="w-12 h-12 text-slate-600 mx-auto mb-3" />
+            <h3 className="text-lg font-bold text-white mb-2">{t('movies.no_results')}</h3>
             <button
-              onClick={() => { setSearchQuery(''); setSortBy('date_desc'); }}
-              className="mt-4 px-6 py-2.5 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-bold transition-all active:scale-95 text-sm"
+              onClick={() => {
+                setSearchQuery('');
+                setSortBy('date_desc');
+              }}
+              className="mt-3 px-5 py-2.5 bg-white/[0.08] hover:bg-white/[0.14] text-white rounded-full font-semibold transition-colors text-sm"
             >
               {t('movies.clear_search')}
             </button>
           </div>
         </div>
       ) : (
-        <div
-          className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 md:gap-5"
-        >
+        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3 md:gap-5">
           {filteredMovies.slice(0, visibleCount).map((movie, index) => (
             <div key={movie.id} className="relative animate-card" style={{ animationDelay: `${Math.min(index % 20, 10) * 50}ms` }}>
-              {/* Selection overlay */}
-              {selectMode && (
-                <button
-                  onClick={() => toggleSelect(movie.id)}
-                  className="absolute inset-0 z-20 rounded-2xl transition-all duration-200"
-                  style={{ background: selected.has(movie.id) ? 'rgba(239,68,68,0.15)' : 'transparent' }}
-                >
-                  <div className={`absolute top-2 left-2 w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all duration-200 shadow-lg ${
-                    selected.has(movie.id)
-                      ? 'bg-red-500 border-red-500'
-                      : 'bg-black/40 border-white/60 backdrop-blur-sm'
-                  }`}>
-                    {selected.has(movie.id) && (
-                      <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
-                        <path d="M2 6l3 3 5-5" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                    )}
-                  </div>
-                  {selected.has(movie.id) && (
-                    <div className="absolute inset-0 rounded-2xl ring-2 ring-red-500" />
-                  )}
-                </button>
-              )}
               <MovieCard movie={movie} onDelete={() => refreshData()} />
             </div>
           ))}
@@ -243,69 +165,38 @@ export const Movies: React.FC = () => {
         </div>
       )}
 
-      {/* Floating delete bar */}
-      <AnimatePresence>
-        {selectMode && selected.size > 0 && (
-          <motion.div
-            initial={{ y: 100, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 100, opacity: 0 }}
-            transition={{ type: 'spring', damping: 28, stiffness: 320 }}
-            className="fixed bottom-24 md:bottom-6 left-1/2 -translate-x-1/2 z-50"
-          >
-            <button
-              onClick={() => setShowDeleteConfirm(true)}
-              className="flex items-center gap-2.5 px-6 py-3.5 bg-red-600 hover:bg-red-500 text-white font-black rounded-2xl shadow-2xl shadow-red-900/50 active:scale-95 transition-all text-sm"
-            >
-              <Trash2 size={18} />
-              {language === 'th' ? `ลบ ${selected.size} เรื่อง` : `Delete ${selected.size} movie${selected.size > 1 ? 's' : ''}`}
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* Delete confirm modal */}
+      {/* Filter & Sort Modal */}
       <Modal
-        isOpen={showDeleteConfirm}
-        onClose={() => setShowDeleteConfirm(false)}
-        maxWidth="xs"
-        disableClose={isDeleting}
-        ariaLabel={language === 'th' ? `ลบ ${selected.size} เรื่อง?` : `Delete ${selected.size} movies?`}
-        className="bg-[#111] border-red-900/30"
+        isOpen={showFilterModal}
+        onClose={() => setShowFilterModal(false)}
+        maxWidth="sm"
+        title={language === 'th' ? 'เรียงลำดับ' : 'Sort By'}
       >
-        <div className="p-6">
-          <div className="flex justify-center mb-4">
-            <div className="w-14 h-14 rounded-full bg-red-900/40 border border-red-800/50 flex items-center justify-center">
-              <AlertTriangle size={26} className="text-red-500" />
-            </div>
-          </div>
-          <h2 className="text-lg font-black text-white text-center mb-2">
-            {language === 'th' ? `ลบ ${selected.size} เรื่อง?` : `Delete ${selected.size} movie${selected.size > 1 ? 's' : ''}?`}
-          </h2>
-          <p className="text-slate-400 text-sm text-center leading-relaxed mb-6">
-            {language === 'th' ? 'ภาพยนตร์ที่เลือกและคะแนนทั้งหมดจะถูกลบถาวร' : 'Selected movies and all their ratings will be permanently deleted.'}
-          </p>
-          <div className="flex gap-3">
-            <button
-              type="button"
-              onClick={() => setShowDeleteConfirm(false)}
-              disabled={isDeleting}
-              className="flex-1 py-3 bg-slate-800 hover:bg-slate-700 text-white font-bold text-sm rounded-2xl transition-all active:scale-95 disabled:opacity-50"
-            >
-              {language === 'th' ? 'ยกเลิก' : 'Cancel'}
-            </button>
-            <button
-              type="button"
-              onClick={handleDeleteSelected}
-              disabled={isDeleting}
-              className="flex-1 py-3 bg-red-600 hover:bg-red-500 text-white font-black text-sm rounded-2xl transition-all active:scale-95 disabled:opacity-50 flex items-center justify-center gap-2"
-            >
-              {isDeleting ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
-              {language === 'th' ? 'ลบทั้งหมด' : 'Delete All'}
-            </button>
-          </div>
+        <div className="px-5 pb-5 pt-2 divide-y divide-white/[0.06]">
+          {sortOptions.map((opt) => {
+            const active = sortBy === opt.value;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                onClick={() => {
+                  setSortBy(opt.value);
+                  setShowFilterModal(false);
+                }}
+                className={`w-full flex items-center justify-between py-3.5 text-left text-sm font-semibold transition-colors ${
+                  active ? 'text-red-500' : 'text-slate-200 hover:text-white'
+                }`}
+              >
+                <span>{opt.label}</span>
+                {active && <Check size={16} />}
+              </button>
+            );
+          })}
         </div>
       </Modal>
+
+      {/* Add Movie Modal */}
+      <AddMovieModal isOpen={showAddModal} onClose={() => setShowAddModal(false)} />
     </div>
   );
 };

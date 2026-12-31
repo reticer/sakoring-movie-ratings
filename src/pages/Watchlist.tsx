@@ -8,20 +8,20 @@ import {
   Check,
   AlertCircle,
   X,
+  Calendar as CalendarIcon,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useApp } from '../contexts/AppContext';
 import { useLanguage } from '../contexts/LanguageContext';
 import { dbService } from '../services/dbService';
 import { tmdbService, getPosterUrl } from '../services/tmdbService';
-import type { Movie, TmdbMovie, WatchlistItem } from '../types';
+import type { TmdbMovie, WatchlistItem } from '../types';
 import { daysUntil, formatDisplayDate, getLocalDateString } from '../utils/date';
 import { Modal } from '../components/ui/Modal';
-import { AddMovieModal } from '../components/ui/AddMovieModal';
 
 export const Watchlist: React.FC = () => {
   const { t, language } = useLanguage();
-  const { watchlist, movies, needsMigration, refreshWatchlist } = useApp();
+  const { watchlist, movies, people, needsMigration, refreshWatchlist, refreshData } = useApp();
 
   const [filterText, setFilterText] = useState('');
   const [removingId, setRemovingId] = useState<number | null>(null);
@@ -33,7 +33,13 @@ export const Watchlist: React.FC = () => {
   const [searchError, setSearchError] = useState('');
   const [togglingTmdbId, setTogglingTmdbId] = useState<number | null>(null);
 
-  const [movieToRate, setMovieToRate] = useState<Partial<Movie> | null>(null);
+  const [movieToRate, setMovieToRate] = useState<WatchlistItem | null>(null);
+  const [selectedPersonId, setSelectedPersonId] = useState('');
+  const [newScore, setNewScore] = useState('');
+  const [newWatchDate, setNewWatchDate] = useState(() => getLocalDateString());
+  const [newComment, setNewComment] = useState('');
+  const [isSavingScore, setIsSavingScore] = useState(false);
+  const [rateError, setRateError] = useState('');
 
   const todayStr = getLocalDateString();
 
@@ -123,15 +129,80 @@ export const Watchlist: React.FC = () => {
   };
 
   const openMarkWatched = (item: WatchlistItem) => {
-    setMovieToRate({
-      tmdb_id: item.tmdb_id,
-      title: item.title,
-      original_title: item.original_title,
-      release_date: item.release_date,
-      release_year: item.release_year,
-      poster_url: item.poster_url,
-      overview: item.overview,
-    });
+    setMovieToRate(item);
+    setSelectedPersonId('');
+    setNewScore('');
+    setNewWatchDate(getLocalDateString());
+    setNewComment('');
+    setRateError('');
+  };
+
+  const closeRateModal = () => {
+    setMovieToRate(null);
+    setSelectedPersonId('');
+    setNewScore('');
+    setNewComment('');
+    setRateError('');
+  };
+
+  const handleSaveWatchlistRating = async () => {
+    if (!movieToRate || !selectedPersonId || !newScore) return;
+    setIsSavingScore(true);
+    setRateError('');
+    try {
+      const personIdNum = Number(selectedPersonId);
+      const scoreNum = Number(newScore);
+      const commentTrimmed = newComment.trim() || undefined;
+      const existing = movies.find((m) => m.tmdb_id === movieToRate.tmdb_id);
+
+      if (existing) {
+        await dbService.addScore(
+          {
+            movie_id: existing.id,
+            person_id: personIdNum,
+            score: scoreNum,
+            comment: commentTrimmed,
+          },
+          newWatchDate,
+          movieToRate.title
+        );
+        await dbService.removeFromWatchlist(movieToRate.id, movieToRate.title);
+      } else {
+        await dbService.addMovieWithScores(
+          {
+            tmdb_id: movieToRate.tmdb_id,
+            title: movieToRate.title,
+            original_title: movieToRate.original_title,
+            release_date: movieToRate.release_date,
+            release_year:
+              movieToRate.release_year ||
+              (movieToRate.release_date
+                ? parseInt(movieToRate.release_date.substring(0, 4), 10)
+                : undefined),
+            poster_url: movieToRate.poster_url,
+            overview: movieToRate.overview,
+          },
+          [
+            {
+              person_id: personIdNum,
+              score: scoreNum,
+              comment: commentTrimmed,
+            },
+          ],
+          newWatchDate
+        );
+      }
+
+      await refreshData();
+      toast.success(language === 'th' ? 'บันทึกคะแนนเรียบร้อย' : 'Rating saved');
+      closeRateModal();
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : t('error.generic');
+      setRateError(msg);
+      toast.error(msg);
+    } finally {
+      setIsSavingScore(false);
+    }
   };
 
   const getCountdownLabel = (releaseDate?: string): string | null => {
@@ -367,15 +438,97 @@ export const Watchlist: React.FC = () => {
         </div>
       </Modal>
 
-      {/* Mark as Watched -> Rate & Move into Library */}
-      <AddMovieModal
+      {/* Mark as Watched -> Classic single-form "เพิ่มคะแนน" modal */}
+      <Modal
         isOpen={!!movieToRate}
-        onClose={() => setMovieToRate(null)}
-        initialMovie={movieToRate}
-        onSaved={() => {
-          setMovieToRate(null);
-        }}
-      />
+        onClose={closeRateModal}
+        maxWidth="sm"
+        disableClose={isSavingScore}
+        title={t('movie_detail.add_rating')}
+        subtitle={movieToRate?.title}
+      >
+        <div className="px-5 pb-5 pt-3 space-y-4">
+          {rateError && (
+            <div className="flex items-center gap-2 text-red-400 text-xs font-medium bg-red-500/10 px-3.5 py-2.5 rounded-xl">
+              <AlertCircle size={14} className="shrink-0" /> {rateError}
+            </div>
+          )}
+
+          <div>
+            <label className="text-xs font-semibold text-slate-400 mb-1.5 block">
+              {t('movie_detail.select_member')}
+            </label>
+            <select
+              value={selectedPersonId}
+              onChange={(e) => setSelectedPersonId(e.target.value)}
+              className="w-full bg-white/[0.06] text-white rounded-xl px-4 py-3 text-sm font-medium focus:outline-none focus:ring-1 focus:ring-white/25 cursor-pointer"
+            >
+              <option value="" className="bg-slate-900">{t('movie_detail.select_member')}</option>
+              {people.map((p) => (
+                <option key={p.id} value={p.id} className="bg-slate-900">{p.name}</option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="text-xs font-semibold text-slate-400 mb-1.5 block">
+              {t('movie_detail.select_score')}
+            </label>
+            <select
+              value={newScore}
+              onChange={(e) => setNewScore(e.target.value)}
+              className="w-full bg-white/[0.06] text-white rounded-xl px-4 py-3 text-sm font-medium focus:outline-none focus:ring-1 focus:ring-white/25 cursor-pointer"
+            >
+              <option value="" className="bg-slate-900">{t('movie_detail.select_score')}</option>
+              {Array.from({ length: 20 }, (_, i) => 10.0 - i * 0.5).map((val) => (
+                <option key={val} value={val} className="bg-slate-900">{val.toFixed(1)}</option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="text-xs font-semibold text-slate-400 mb-1.5 block">
+              {t('add_movie.watch_date')}
+            </label>
+            <div className="flex items-center gap-2 bg-white/[0.06] rounded-xl px-3.5 py-2.5">
+              <CalendarIcon size={15} className="text-slate-400 shrink-0" />
+              <span className="text-xs font-medium text-slate-200 flex-1">
+                {newWatchDate === getLocalDateString() ? `${t('common.today')} · ` : ''}
+                {formatDisplayDate(newWatchDate, language, { short: true })}
+              </span>
+              <input
+                type="date"
+                value={newWatchDate}
+                onChange={(e) => setNewWatchDate(e.target.value || getLocalDateString())}
+                className="bg-black/40 text-white rounded-lg px-2 py-1 text-xs font-medium focus:outline-none focus:ring-1 focus:ring-white/25 [color-scheme:dark]"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="text-xs font-semibold text-slate-400 mb-1.5 block">
+              {t('movie_detail.comment_placeholder')}
+            </label>
+            <textarea
+              value={newComment}
+              onChange={(e) => setNewComment(e.target.value)}
+              placeholder={language === 'th' ? 'ความคิดเห็น (ไม่บังคับ)' : 'Optional comment'}
+              rows={3}
+              className="w-full bg-white/[0.06] text-white rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-1 focus:ring-white/25 resize-none placeholder:text-slate-500"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={handleSaveWatchlistRating}
+            disabled={isSavingScore || !selectedPersonId || !newScore}
+            className="w-full flex items-center justify-center gap-2 bg-red-600 hover:bg-red-500 text-white py-3 rounded-full font-bold transition-colors active:scale-[0.98] disabled:opacity-40 text-sm"
+          >
+            {isSavingScore && <Loader2 size={15} className="animate-spin" />}
+            {t('movie_detail.submit')}
+          </button>
+        </div>
+      </Modal>
     </div>
   );
 };

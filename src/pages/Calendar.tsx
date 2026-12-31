@@ -4,7 +4,6 @@ import {
   Star,
   Plus,
   Loader2,
-  X,
   ImageOff,
   AlertCircle,
   ChevronRight,
@@ -44,7 +43,6 @@ export const Calendar: React.FC = () => {
     watchLogs,
     needsMigration,
     refreshWatchlist,
-    refreshWatchLogs,
     navigate,
   } = useApp();
 
@@ -70,7 +68,6 @@ export const Calendar: React.FC = () => {
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [showLogModal, setShowLogModal] = useState(false);
   const [togglingTmdbId, setTogglingTmdbId] = useState<number | null>(null);
-  const [deletingLogId, setDeletingLogId] = useState<number | null>(null);
 
   const currentMonthRef = useRef<HTMLElement | null>(null);
   const topSentinelRef = useRef<HTMLDivElement | null>(null);
@@ -282,21 +279,6 @@ export const Calendar: React.FC = () => {
     },
     [watchlistByTmdbId, refreshWatchlist, t]
   );
-
-  const handleDeleteWatchLog = async (log: WatchLog) => {
-    setDeletingLogId(log.id);
-    try {
-      const m = movieById.get(log.movie_id) || log.movies;
-      await dbService.deleteWatchLog(log.id, m?.title, log.watched_date);
-      await refreshWatchLogs();
-      toast.success(t('calendar.log_deleted_toast'));
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : t('error.generic');
-      toast.error(msg);
-    } finally {
-      setDeletingLogId(null);
-    }
-  };
 
   const selectedDayUpcoming = useMemo(() => {
     if (!selectedDate || selectedDate < todayStr) return [];
@@ -811,26 +793,13 @@ export const Calendar: React.FC = () => {
                             return (
                               <span
                                 key={log.id}
-                                className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-0.5 rounded-full bg-white/[0.06] text-xs font-medium text-slate-200"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/[0.06] text-xs font-medium text-slate-200"
                               >
                                 <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: color }} />
                                 <span>{info?.name || log.people?.name}</span>
                                 {personScore !== undefined && (
                                   <span className="text-slate-400">{personScore.toFixed(1)}</span>
                                 )}
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteWatchLog(log)}
-                                  disabled={deletingLogId === log.id}
-                                  aria-label={t('common.delete')}
-                                  className="w-4 h-4 rounded-full hover:bg-white/10 text-slate-500 hover:text-white flex items-center justify-center transition-colors disabled:opacity-50"
-                                >
-                                  {deletingLogId === log.id ? (
-                                    <Loader2 size={10} className="animate-spin" />
-                                  ) : (
-                                    <X size={10} />
-                                  )}
-                                </button>
                               </span>
                             );
                           })}
